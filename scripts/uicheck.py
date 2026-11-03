@@ -3,7 +3,7 @@
 Chromium job under a hard timeout, and stops everything again. Nothing is left running.
 
   uv run python scripts/uicheck.py shot ROUTE WxH OUT.png [--dark] [--empty]
-  uv run python scripts/uicheck.py overflow ROUTE W [--empty]     prints "<scrollW> <clientW> OK|OVERFLOW"
+  uv run python scripts/uicheck.py overflow ROUTE W [--empty]     prints "<sw> <cw> OK|OVERFLOW"
   uv run python scripts/uicheck.py eval ROUTE W 'js expression'   evaluates in the page after load
   uv run python scripts/uicheck.py flow [--shots DIR]             full click-through with assertions
 
