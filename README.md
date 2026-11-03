@@ -1,3 +1,90 @@
 # onegrab
 
-(work in progress)
+Download complete OneNote notebooks from SharePoint or OneDrive for Business and keep them as
+browsable HTML, Markdown and a full-text search index. Local web UI and CLI.
+
+![Library and notebook browser](docs/img/browse.png)
+
+onegrab signs in with a real browser window (so school and work single sign-on, MFA and
+conditional access work), then reads the notebook's `.one` section files straight from
+SharePoint. It does not use the Microsoft Graph API, so it needs no app registration and no
+admin consent. Only files that are new or changed are downloaded on later runs.
+
+## What you get
+
+```
+<out>/<notebook>/raw/        the original .one files (section groups become folders)
+<out>/<notebook>/html/       every page as HTML, with its images and attachments
+<out>/<notebook>/md/         every page as Markdown (text of .docx attachments included)
+<out>/<notebook>/manifest.json   notebook, sections, pages
+<out>/<notebook>/search.db   SQLite full-text index
+```
+
+## Install
+
+You need Python 3.11+, [uv](https://docs.astral.sh/uv/) and the Rust tool `one2html`, which does the
+actual `.one` parsing:
+
+```sh
+cargo install one2html --version 1.3.1   # 2.x needs a nightly Rust compiler
+uv tool install git+https://github.com/omeg4-dev/onegrab
+uv tool run playwright install chromium  # once, for the sign-in window
+onegrab doctor                           # checks all of the above
+```
+
+## Use it
+
+Web UI:
+
+```sh
+onegrab serve            # opens http://127.0.0.1:8765
+```
+
+Add notebooks, paste a link, sign in when asked, tick the notebooks, watch them download, then
+browse and search them.
+
+CLI:
+
+```sh
+onegrab login    https://contoso.sharepoint.com/sites/Class-2026
+onegrab discover https://contoso.sharepoint.com/sites/Class-2026
+onegrab sync     https://contoso.sharepoint.com/sites/Class-2026 --out ./notebooks
+onegrab search   "quadratic" --out ./notebooks
+```
+
+The link can be a whole site (finds every notebook on it) or a notebook folder. `--recycle-bin`
+includes deleted pages, `--check` shows what would be downloaded, `--notebook NAME` picks one.
+
+Try the UI without an account: `./scripts/fetch_samples.sh && onegrab serve --demo tests/samples`.
+
+## How it works
+
+1. A persistent Chromium profile (`~/.local/share/onegrab/profile`) holds your sign-in. Nothing
+   leaves your machine.
+2. The SharePoint REST API lists document libraries and folders. A notebook is the outermost
+   folder that contains a `.onetoc2` file.
+3. Each `.one` file is downloaded when its size or modification time changed.
+4. `one2html` converts each section. Sections it cannot parse are listed as failed and kept in
+   `raw/`; the rest carry on.
+
+## Limits
+
+- Tested on SharePoint-hosted class notebooks of one tenant. Personal OneDrive and other tenants use
+  the same endpoints but are untested.
+- Handwriting is exported as ink or images; there is no handwriting recognition.
+- A few real-world sections make `one2html` 1.3.1 fail ("Malformed OneNote file data"). They are
+  reported, not hidden.
+- The web UI has no login of its own and listens on `127.0.0.1` only. It rejects foreign `Host`
+  headers. Do not expose it to a network.
+
+## Development
+
+```sh
+uv sync
+./scripts/fetch_samples.sh   # public sample notebook for the tests
+uv run pytest
+uv run ruff check src tests scripts
+uv run python scripts/uicheck.py flow   # browser click-through of the whole UI
+```
+
+MIT licensed. Sample test data comes from [msiemens/onenote.rs](https://github.com/msiemens/onenote.rs) (MPL-2.0) and is downloaded, not committed.
