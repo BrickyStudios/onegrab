@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>onegrab</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <a href="#/" class="wordmark">
+        <svg class="logo-tabs" width="24" height="20" viewBox="0 0 24 20" aria-hidden="true" focusable="false">
+          <rect x="0" y="4" width="10" height="16" rx="3" fill="#2F4BFF" />
+          <rect x="7" y="2" width="10" height="18" rx="3" fill="#FFE45C" />
+          <rect x="14" y="0" width="10" height="20" rx="3" fill="#1E9E6A" />
+        </svg>
+        <span>onegrab</span>
+      </a>
+      <nav class="app-nav">
+        <a href="#/" data-testid="nav-library" class="nav-link">Library</a>
+        <a href="#/add" data-testid="nav-add" class="nav-link">Add notebooks</a>
+      </nav>
+    </div>
+    <div id="demo-banner" data-testid="demo-banner" class="demo-banner" style="display: none;">
+      Demo mode: showing a sample notebook. Nothing is downloaded from the internet.
+    </div>
+  </header>
+  <main id="app" class="app-main"></main>
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

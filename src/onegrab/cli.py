@@ -5,14 +5,22 @@ from __future__ import annotations
 import argparse
 import json
 import signal
+import socket
 import sys
+import tempfile
 import threading
+import webbrowser
 from collections.abc import Sequence
+from contextlib import nullcontext
 from pathlib import Path
+
+import uvicorn
 
 from onegrab.auth import login
 from onegrab.convert import run_doctor
+from onegrab.demo import FakeTransport
 from onegrab.models import Event
+from onegrab.server import create_app
 from onegrab.service import OneGrab
 
 
@@ -84,6 +92,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     # 6. doctor
     subparsers.add_parser("doctor", help="Check system dependencies and tools.")
 
+    # 7. serve
+    serve_parser = subparsers.add_parser("serve", help="Start local web server and UI.")
+    serve_parser.add_argument("--out", default=None, help="Output directory.")
+    serve_parser.add_argument(
+        "--host", default="127.0.0.1", help="Host to bind (default: 127.0.0.1)."
+    )
+    serve_parser.add_argument(
+        "--port", type=int, default=8765, help="Port to bind (default: 8765, 0 for free port)."
+    )
+    serve_parser.add_argument(
+        "--demo", default=None, help="Sample directory for demo mode."
+    )
+    serve_parser.add_argument(
+        "--no-open", dest="no_open", action="store_true", help="Do not open browser."
+    )
+
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
@@ -102,6 +126,52 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"one2html: {doc['one2html'] or 'not found'}")
         print(f"Playwright browser: {'installed' if doc['playwright_browser'] else 'missing'}")
         print(f"Profile directory: {doc['profile_dir']}")
+        return 0
+
+    if args.command == "serve":
+        is_demo = bool(args.demo)
+        if is_demo:
+            sample_dir = Path(args.demo).resolve()
+            out_dir = Path(args.out) if args.out else Path(tempfile.mkdtemp(prefix="onegrab-demo-"))
+
+            def transport_factory():
+                return nullcontext(
+                    FakeTransport.from_directory(
+                        sample_dir, site_url="https://demo.sharepoint.example/sites/Demo"
+                    )
+                )
+
+            og = OneGrab(out_dir=out_dir, transport_factory=transport_factory)
+        else:
+            out_dir = Path(args.out) if args.out else None
+            og = OneGrab(out_dir=out_dir)
+
+        is_loopback = args.host in ("127.0.0.1", "localhost", "::1")
+        if not is_loopback:
+            print("Warning: Binding to a non-loopback interface without authentication.")
+
+        app = create_app(og, demo=is_demo, skip_host_check=not is_loopback)
+
+        sock = socket.socket(
+            socket.AF_INET if ":" not in args.host else socket.AF_INET6, socket.SOCK_STREAM
+        )
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind((args.host, args.port))
+        sock.listen(128)
+        bound_port = sock.getsockname()[1]
+        url = f"http://{args.host}:{bound_port}/"
+        print(f"Serving at {url}")
+        sys.stdout.flush()
+
+        if not args.no_open:
+            threading.Timer(0.2, lambda: webbrowser.open(url)).start()
+
+        cfg = uvicorn.Config(app, log_level="info")
+        srv = uvicorn.Server(cfg)
+        try:
+            srv.run(sockets=[sock])
+        finally:
+            sock.close()
         return 0
 
     if args.command == "discover":

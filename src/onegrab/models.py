@@ -130,6 +130,7 @@ class NotebookInfo:
     sections: int
     pages: int
     size: int
+    url: str = ""
 
     def to_dict(self) -> dict:
         return {
@@ -141,6 +142,7 @@ class NotebookInfo:
             "sections": self.sections,
             "pages": self.pages,
             "size": self.size,
+            "url": self.url,
         }
 
 

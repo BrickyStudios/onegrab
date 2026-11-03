@@ -10,6 +10,7 @@ import sqlite3
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from onegrab.markdown import page_to_markdown, section_pages
 from onegrab.models import Event, NotebookInfo, SearchHit
@@ -214,6 +215,15 @@ def list_notebooks(out_dir: Path) -> list[NotebookInfo]:
             except (json.JSONDecodeError, OSError):
                 pass
 
+        full_url = ""
+        if site_url:
+            parts = urlsplit(site_url)
+            tenant = f"{parts.scheme}://{parts.netloc}" if parts.scheme and parts.netloc else ""
+            if tenant and folder:
+                full_url = f"{tenant}/{folder.lstrip('/')}"
+            else:
+                full_url = site_url
+
         notebooks.append(
             NotebookInfo(
                 name=name,
@@ -224,6 +234,7 @@ def list_notebooks(out_dir: Path) -> list[NotebookInfo]:
                 sections=sections_count,
                 pages=pages_count,
                 size=size,
+                url=full_url,
             )
         )
 
