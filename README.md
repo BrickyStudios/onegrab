@@ -28,7 +28,7 @@ actual `.one` parsing:
 ```sh
 cargo install one2html --version 1.3.1   # 2.x needs a nightly Rust compiler
 uv tool install git+https://github.com/omeg4-dev/onegrab
-uv tool run playwright install chromium  # once, for the sign-in window
+onegrab install-browser                  # once, for the sign-in window
 onegrab doctor                           # checks all of the above
 ```
 

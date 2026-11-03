@@ -6,6 +6,7 @@ import argparse
 import json
 import signal
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -92,7 +93,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     # 6. doctor
     subparsers.add_parser("doctor", help="Check system dependencies and tools.")
 
-    # 7. serve
+    # 7. install-browser
+    subparsers.add_parser(
+        "install-browser", help="Download the Chromium build used for the sign-in window."
+    )
+
+    # 8. serve
     serve_parser = subparsers.add_parser("serve", help="Start local web server and UI.")
     serve_parser.add_argument("--out", default=None, help="Output directory.")
     serve_parser.add_argument(
@@ -121,10 +127,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("Login timed out.")
         return 1
 
+    if args.command == "install-browser":
+        return subprocess.call([sys.executable, "-m", "playwright", "install", "chromium"])
+
     if args.command == "doctor":
         doc = run_doctor()
         print(f"one2html: {doc['one2html'] or 'not found'}")
+        if not doc["one2html"]:
+            print("  install it with: cargo install one2html --version 1.3.1")
         print(f"Playwright browser: {'installed' if doc['playwright_browser'] else 'missing'}")
+        if not doc["playwright_browser"]:
+            print("  install it with: onegrab install-browser")
         print(f"Profile directory: {doc['profile_dir']}")
         return 0
 
