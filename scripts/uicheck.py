@@ -3,14 +3,16 @@
 Chromium job under a hard timeout, and stops everything again. Nothing is left running.
 
   uv run python scripts/uicheck.py shot ROUTE WxH OUT.png [--dark] [--empty]
-  uv run python scripts/uicheck.py overflow ROUTE W [--empty]     prints "<scrollWidth> <clientWidth> OK|OVERFLOW"
+  uv run python scripts/uicheck.py overflow ROUTE W [--empty]     prints "<scrollW> <clientW> OK|OVERFLOW"
   uv run python scripts/uicheck.py eval ROUTE W 'js expression'   evaluates in the page after load
   uv run python scripts/uicheck.py flow [--shots DIR]             full click-through with assertions
 
 ROUTE is a hash route such as '#/', '#/add' or '#/nb/{slug}' ({slug} is the demo notebook).
 Unless --empty is given the demo notebook is synced through the HTTP API first.
-Env: UICHECK_TIMEOUT seconds for the whole call (default 150). Needs tests/samples (scripts/fetch_samples.sh).
+Env: UICHECK_TIMEOUT = seconds for the whole call (default 150).
+Needs tests/samples (run scripts/fetch_samples.sh).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -44,9 +46,25 @@ class Server:
         self.tmp = tempfile.TemporaryDirectory(prefix="uicheck-")
         self.log = Path(self.tmp.name) / "server.log"
         self.proc = subprocess.Popen(
-            ["uv", "run", "--project", str(ROOT), "onegrab", "serve", "--demo", str(SAMPLES),
-             "--port", "0", "--no-open", "--out", str(Path(self.tmp.name) / "out")],
-            stdout=open(self.log, "w"), stderr=subprocess.STDOUT, cwd=ROOT, start_new_session=True,
+            [
+                "uv",
+                "run",
+                "--project",
+                str(ROOT),
+                "onegrab",
+                "serve",
+                "--demo",
+                str(SAMPLES),
+                "--port",
+                "0",
+                "--no-open",
+                "--out",
+                str(Path(self.tmp.name) / "out"),
+            ],
+            stdout=open(self.log, "w"),
+            stderr=subprocess.STDOUT,
+            cwd=ROOT,
+            start_new_session=True,
         )
         deadline = time.time() + 30
         self.url = ""
@@ -81,13 +99,16 @@ class Server:
 
     def api(self, path, body=None):
         data = json.dumps(body).encode() if body is not None else None
-        req = urllib.request.Request(self.url + path, data=data,
-                                     headers={"Content-Type": "application/json"} if data else {})
+        req = urllib.request.Request(
+            self.url + path, data=data, headers={"Content-Type": "application/json"} if data else {}
+        )
         with urllib.request.urlopen(req, timeout=60) as r:
             return json.loads(r.read())
 
     def seed(self):
-        job = self.api("/api/sync", {"url": DEMO_URL, "names": None, "recycle_bin": False, "convert": True})["job"]
+        job = self.api(
+            "/api/sync", {"url": DEMO_URL, "names": None, "recycle_bin": False, "convert": True}
+        )["job"]
         for _ in range(240):
             st = self.api(f"/api/jobs/{job}")
             if st["status"] != "running":
@@ -100,14 +121,22 @@ class Server:
 
 def browser(pw, w, h, dark):
     b = pw.chromium.launch(headless=True)
-    ctx = b.new_context(viewport={"width": w, "height": h}, color_scheme="dark" if dark else "light")
+    ctx = b.new_context(
+        viewport={"width": w, "height": h}, color_scheme="dark" if dark else "light"
+    )
     page = ctx.new_page()
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(f"pageerror: {e}"))
     page.on("console", lambda m: m.type == "error" and page.errors.append(f"console: {m.text}"))
     page.on("requestfailed", lambda r: page.errors.append(f"requestfailed: {r.url}"))
-    page.on("response", lambda r: r.status >= 400 and not r.url.endswith("favicon.ico")
-            and page.errors.append(f"http {r.status}: {r.url}"))
+    page.on(
+        "response",
+        lambda r: (
+            r.status >= 400
+            and not r.url.endswith("favicon.ico")
+            and page.errors.append(f"http {r.status}: {r.url}")
+        ),
+    )
     return b, page
 
 
@@ -117,6 +146,7 @@ def route_url(srv, route):
 
 def cmd_shot(a):
     from playwright.sync_api import sync_playwright
+
     w, h = (int(x) for x in a.size.split("x"))
     with Server() as srv, sync_playwright() as pw:
         if not a.empty:
@@ -126,7 +156,9 @@ def cmd_shot(a):
         page.wait_for_load_state("networkidle")
         time.sleep(0.6)
         page.screenshot(path=a.out, full_page=a.full)
-        print(f"saved {a.out} ({w}x{h}, {'dark' if a.dark else 'light'}); errors: {len(page.errors)}")
+        print(
+            f"saved {a.out} ({w}x{h}, {'dark' if a.dark else 'light'}); errors: {len(page.errors)}"
+        )
         for e in page.errors:
             print("  ", e)
         b.close()
@@ -134,6 +166,7 @@ def cmd_shot(a):
 
 def cmd_overflow(a):
     from playwright.sync_api import sync_playwright
+
     with Server() as srv, sync_playwright() as pw:
         if not a.empty:
             srv.seed()
@@ -141,7 +174,9 @@ def cmd_overflow(a):
         page.goto(route_url(srv, a.route))
         page.wait_for_load_state("networkidle")
         time.sleep(0.5)
-        sw, cw = page.evaluate("[document.documentElement.scrollWidth, document.documentElement.clientWidth]")
+        sw, cw = page.evaluate(
+            "[document.documentElement.scrollWidth, document.documentElement.clientWidth]"
+        )
         print(sw, cw, "OK" if sw <= cw else "OVERFLOW")
         b.close()
         sys.exit(0 if sw <= cw else 1)
@@ -149,6 +184,7 @@ def cmd_overflow(a):
 
 def cmd_eval(a):
     from playwright.sync_api import sync_playwright
+
     with Server() as srv, sync_playwright() as pw:
         srv.seed()
         b, page = browser(pw, int(a.width), 800, False)
@@ -161,6 +197,7 @@ def cmd_eval(a):
 
 def cmd_flow(a):
     from playwright.sync_api import expect, sync_playwright
+
     shots = Path(a.shots) if a.shots else None
     if shots:
         shots.mkdir(parents=True, exist_ok=True)
@@ -205,7 +242,9 @@ def cmd_flow(a):
             page.wait_for_url(re.compile(r"#/sync/"))
             expect(tid(page, "sync-status")).to_have_attribute("data-state", "done", timeout=90000)
             assert tid(page, "sync-row").count() >= 4, "expected >= 4 sync rows"
-            assert re.search(r"\d+\s*/\s*\d+", tid(page, "sync-total").inner_text()), "counter format"
+            assert re.search(r"\d+\s*/\s*\d+", tid(page, "sync-total").inner_text()), (
+                "counter format"
+            )
             expect(tid(page, "open-notebook-btn").first).to_be_visible()
             shot(page, "03-sync-done")
 
@@ -249,7 +288,9 @@ def cmd_flow(a):
                 page.goto(srv.url + "/" + r)
                 page.wait_for_load_state("networkidle")
                 time.sleep(0.3)
-                sw, cw = page.evaluate("[document.documentElement.scrollWidth, document.documentElement.clientWidth]")
+                sw, cw = page.evaluate(
+                    "[document.documentElement.scrollWidth, document.documentElement.clientWidth]"
+                )
                 assert sw <= cw, f"horizontal overflow on {r}: {sw} > {cw}"
                 shot(page, "m-" + (r.strip("#/").replace("/", "-") or "library"))
 
@@ -275,7 +316,10 @@ def cmd_flow(a):
             print("  ", e)
         b.close()
     ok = not failures and not page.errors
-    print("RESULT:", "ALL PASS" if ok else f"FAILED ({len(failures)} steps, {len(page.errors)} console errors)")
+    print(
+        "RESULT:",
+        "ALL PASS" if ok else f"FAILED ({len(failures)} steps, {len(page.errors)} console errors)",
+    )
     sys.exit(0 if ok else 1)
 
 
@@ -285,18 +329,26 @@ def main():
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("shot")
-    s.add_argument("route"); s.add_argument("size"); s.add_argument("out")
-    s.add_argument("--dark", action="store_true"); s.add_argument("--empty", action="store_true")
+    s.add_argument("route")
+    s.add_argument("size")
+    s.add_argument("out")
+    s.add_argument("--dark", action="store_true")
+    s.add_argument("--empty", action="store_true")
     s.add_argument("--full", action="store_true")
     s.set_defaults(fn=cmd_shot)
     o = sub.add_parser("overflow")
-    o.add_argument("route"); o.add_argument("width"); o.add_argument("--empty", action="store_true")
+    o.add_argument("route")
+    o.add_argument("width")
+    o.add_argument("--empty", action="store_true")
     o.set_defaults(fn=cmd_overflow)
     e = sub.add_parser("eval")
-    e.add_argument("route"); e.add_argument("width"); e.add_argument("expr")
+    e.add_argument("route")
+    e.add_argument("width")
+    e.add_argument("expr")
     e.set_defaults(fn=cmd_eval)
     f = sub.add_parser("flow")
-    f.add_argument("--shots"); f.add_argument("--dark", action="store_true")
+    f.add_argument("--shots")
+    f.add_argument("--dark", action="store_true")
     f.set_defaults(fn=cmd_flow)
     a = p.parse_args()
     a.fn(a)
