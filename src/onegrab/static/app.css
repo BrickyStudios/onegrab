@@ -6,6 +6,7 @@
   --line: #D9DCEB;
   --primary: #2F4BFF;
   --primary-hover: #1f37e0;
+  --on-primary: #FFFFFF;
   --mark: #FFE45C;
   --ink-on-mark: #151830;
   --ok: #1E9E6A;
@@ -25,6 +26,7 @@
     --line: #2A3050;
     --primary: #7C8CFF;
     --primary-hover: #98a5ff;
+    --on-primary: #0E1120;
     --mark: #F2D544;
     --ink-on-mark: #151830;
     --ok: #4FD39A;
@@ -139,7 +141,7 @@ mark {
 
 .btn-primary {
   background-color: var(--primary);
-  color: #FFFFFF;
+  color: var(--on-primary);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -163,6 +165,7 @@ mark {
   background: none;
   border: none;
   color: var(--primary);
+  font: inherit;
   font-size: 15px;
   cursor: pointer;
   padding: 4px 8px;

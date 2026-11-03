@@ -155,6 +155,9 @@ def build(
                         body_text = page_md_file.read_text(
                             encoding="utf-8", errors="replace"
                         )
+                        # The title has its own column; drop the "# title" heading line.
+                        if body_text.startswith("# "):
+                            body_text = body_text.split("\n", 1)[-1].lstrip()
 
                     conn.execute(
                         """

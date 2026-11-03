@@ -215,6 +215,7 @@ def cmd_flow(a):
         return page.get_by_test_id(t)
 
     def shot(page, name):
+        time.sleep(0.5)  # let CSS transitions settle
         if shots:
             page.screenshot(path=str(shots / f"{name}.png"))
 
