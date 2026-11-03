@@ -11,4 +11,5 @@ while IFS= read -r p; do
   mkdir -p "tests/samples/$(dirname "$rel")"
   curl -fsSL "https://raw.githubusercontent.com/msiemens/onenote.rs/master/$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$p")" -o "tests/samples/$rel"
 done
+curl -fsSL "https://raw.githubusercontent.com/msiemens/onenote.rs/master/crates/parser/tests/samples/handwriting_recognition.one" -o tests/samples/handwriting_recognition.one
 echo "samples:"; find tests/samples -type f | sort

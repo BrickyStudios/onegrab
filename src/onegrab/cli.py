@@ -98,6 +98,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         "install-browser", help="Download the Chromium build used for the sign-in window."
     )
 
+    subparsers.add_parser(
+        "install-converter",
+        help="Build the one2html converter onegrab needs (requires Rust, about a minute).",
+    )
+
     # 8. serve
     serve_parser = subparsers.add_parser("serve", help="Start local web server and UI.")
     serve_parser.add_argument("--out", default=None, help="Output directory.")
@@ -130,11 +135,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "install-browser":
         return subprocess.call([sys.executable, "-m", "playwright", "install", "chromium"])
 
+    if args.command == "install-converter":
+        from onegrab.converter_build import install_converter
+
+        try:
+            install_converter(print)
+        except RuntimeError as exc:
+            print(f"Error: {exc}")
+            return 1
+        return 0
+
     if args.command == "doctor":
         doc = run_doctor()
         print(f"one2html: {doc['one2html'] or 'not found'}")
         if not doc["one2html"]:
-            print("  install it with: cargo install one2html --version 1.3.1")
+            print("  install it with: onegrab install-converter")
+        elif not doc["one2html_patched"]:
+            print("  this converter fails on some notebooks; for the fixed build run:")
+            print("  onegrab install-converter")
         print(f"Playwright browser: {'installed' if doc['playwright_browser'] else 'missing'}")
         if not doc["playwright_browser"]:
             print("  install it with: onegrab install-browser")

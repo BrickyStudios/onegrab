@@ -22,6 +22,12 @@ def find_one2html() -> Path | None:
         if p.is_file() and os.access(p, os.X_OK):
             return p
 
+    from onegrab.converter_build import built_converter
+
+    own = built_converter()
+    if own.is_file() and os.access(own, os.X_OK):
+        return own
+
     which = shutil.which("one2html")
     if which:
         return Path(which)
@@ -37,7 +43,7 @@ def convert_section(one_file: Path, html_dir: Path, timeout_s: int = 300) -> tup
     """Convert a single .one file into HTML tree under html_dir."""
     bin_path = find_one2html()
     if not bin_path:
-        raise RuntimeError("one2html not found - install it with: cargo install one2html")
+        raise RuntimeError("one2html not found - install it with: onegrab install-converter")
 
     html_dir.mkdir(parents=True, exist_ok=True)
     cmd = [str(bin_path), "--input", str(one_file), "--output", str(html_dir)]
@@ -70,7 +76,7 @@ def convert_notebook(
 ) -> tuple[int, list[str]]:
     """Convert all sections in a notebook incrementally."""
     if not find_one2html():
-        raise RuntimeError("one2html not found - install it with: cargo install one2html")
+        raise RuntimeError("one2html not found - install it with: onegrab install-converter")
 
     nb_dir = Path(out_dir) / slug
     raw_dir = nb_dir / "raw"
@@ -162,8 +168,11 @@ def run_doctor() -> dict:
     if ms_playwright.is_dir():
         has_browser = any(ms_playwright.glob("chromium-*"))
 
+    from onegrab.converter_build import built_converter
+
     return {
         "one2html": str(one2html_bin) if one2html_bin else None,
+        "one2html_patched": bool(one2html_bin and one2html_bin == built_converter()),
         "playwright_browser": has_browser,
         "profile_dir": str(default_profile_dir()),
     }

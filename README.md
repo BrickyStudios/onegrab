@@ -22,15 +22,22 @@ admin consent. Only files that are new or changed are downloaded on later runs.
 
 ## Install
 
-You need Python 3.11+, [uv](https://docs.astral.sh/uv/) and the Rust tool `one2html`, which does the
-actual `.one` parsing:
+You need Python 3.11+, [uv](https://docs.astral.sh/uv/) and a Rust toolchain
+([rustup](https://rustup.rs)), because the `.one` parsing is done by the Rust tool
+[one2html](https://github.com/msiemens/one2html), which onegrab builds for you:
 
 ```sh
-cargo install one2html --version 1.3.1   # 2.x needs a nightly Rust compiler
 uv tool install git+https://github.com/omeg4-dev/onegrab
-onegrab install-browser                  # once, for the sign-in window
-onegrab doctor                           # checks all of the above
+onegrab install-browser     # once, downloads Chromium for the sign-in window
+onegrab install-converter   # once, builds one2html (about a minute)
+onegrab doctor              # checks all of the above
 ```
+
+`install-converter` builds one2html 2.0.1 with one check relaxed: stock one2html stops a whole
+section when a single ink stroke has no pen size ("Malformed OneNote file data: ink stroke
+properties has no width"). Without that, real notebooks come out incomplete. The patch is a
+two-line change, see `src/onegrab/converter_build.py`. A stock `one2html` on your `PATH` also
+works, and `onegrab doctor` tells you when it is not the fixed build.
 
 ## Use it
 
@@ -65,15 +72,17 @@ Try the UI without an account: `./scripts/fetch_samples.sh && onegrab serve --de
    folder that contains a `.onetoc2` file.
 3. Each `.one` file is downloaded when its size or modification time changed.
 4. `one2html` converts each section. Sections it cannot parse are listed as failed and kept in
-   `raw/`; the rest carry on.
+   `raw/`; the rest carry on. In my tests 60 of 60 real sections converted with the fixed build;
+   stock 1.3.1 failed on 4 of them.
 
 ## Limits
 
 - Tested on SharePoint-hosted class notebooks of one tenant. Personal OneDrive and other tenants use
   the same endpoints but are untested.
-- Handwriting is exported as ink or images; there is no handwriting recognition.
-- A few real-world sections make `one2html` 1.3.1 fail ("Malformed OneNote file data"). They are
-  reported, not hidden.
+- Handwriting is not exported: one2html does not render ink strokes (in my test of a sample with
+  handwriting, no ink appears in the HTML), and there is no handwriting recognition.
+- If a section still fails to convert, it is listed as failed (with the converter's error), the
+  original `.one` stays in `raw/`, and the other sections carry on.
 - The web UI has no login of its own and listens on `127.0.0.1` only. It rejects foreign `Host`
   headers. Do not expose it to a network.
 
