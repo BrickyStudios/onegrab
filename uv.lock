@@ -233,7 +233,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
-    { name = "playwright", specifier = ">=1.50,<1.64" },
+    { name = "playwright", specifier = ">=1.50" },
     { name = "uvicorn", specifier = ">=0.30" },
 ]
 
