@@ -125,3 +125,53 @@ def test_cli_dates_add_list_remove(tmp_path: Path, capsys: pytest.CaptureFixture
     assert main(["dates", "physics", "--out", str(out_dir)]) == 0
     out2 = capsys.readouterr().out
     assert "No exams recorded." in out2
+
+
+def test_cli_export_list(
+    sample_root: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from onegrab.convert import find_one2html
+
+    if find_one2html() is None:
+        pytest.skip("one2html not available")
+
+    site_url = "https://tenant.sharepoint.com/sites/Demo"
+    fake = FakeTransport.from_directory(sample_root, site_url)
+    out_dir = tmp_path / "lib"
+    og = OneGrab(out_dir=out_dir, transport_factory=lambda: contextlib.nullcontext(fake))
+    slug = og.sync(site_url)[0].slug
+
+    target = tmp_path / "export-dest"
+    ret = main(
+        [
+            "export",
+            slug,
+            "--to",
+            str(target),
+            "--section",
+            "Section A",
+            "--list",
+            "--out",
+            str(out_dir),
+        ]
+    )
+    assert ret == 0
+    captured = capsys.readouterr().out
+    assert "Section A/Section A1.one" in captured
+    assert "pages," in captured
+    assert not target.exists()
+
+    # Empty selection exits 1
+    ret_empty = main(
+        [
+            "export",
+            slug,
+            "--to",
+            str(target),
+            "--section",
+            "NoSuchSection",
+            "--out",
+            str(out_dir),
+        ]
+    )
+    assert ret_empty == 1

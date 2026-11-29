@@ -9,8 +9,10 @@ import threading
 import time
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
+from onegrab import server
 from onegrab.demo import FakeTransport
 from onegrab.server import STATIC_DIR, create_app
 from onegrab.service import OneGrab
@@ -370,3 +372,61 @@ def test_server_dates_api(tmp_path: Path) -> None:
     get_res = client.get("/api/notebooks/math/dates")
     assert get_res.status_code == 200
     assert get_res.json() == payload
+
+
+def test_server_export_open_path_and_pick_folder(
+    sample_root: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from onegrab.convert import find_one2html
+
+    if find_one2html() is None:
+        pytest.skip("one2html not available")
+
+    site_url = "https://demo.sharepoint.example/sites/Demo"
+    fake = FakeTransport.from_directory(sample_root, site_url)
+    og = OneGrab(out_dir=tmp_path / "data", transport_factory=lambda: contextlib.nullcontext(fake))
+    res = og.sync(site_url)[0]
+    slug = res.slug
+
+    monkeypatch.setattr(server.shutil, "which", lambda name: None)
+    app = create_app(og, demo=True, allow_hosts=("testserver",))
+    client = TestClient(app)
+
+    state = client.get("/api/state").json()
+    assert state["folder_picker"] is False
+    assert "export_dir" in state
+
+    # pick-folder returns 501 when zenity missing
+    pick_res = client.post("/api/pick-folder", json={"start": None})
+    assert pick_res.status_code == 501
+    assert pick_res.json()["error"] == "no_picker"
+
+    # open-path returns 403 for non-target path
+    forbidden = client.post("/api/open-path", json={"path": str(tmp_path / "other")})
+    assert forbidden.status_code == 403
+
+    # Export one section
+    mf = client.get(f"/api/notebooks/{slug}/manifest").json()
+    first_rel = mf["sections"][0]["rel"]
+    export_target = tmp_path / "out_export"
+
+    exp_res = client.post(
+        f"/api/notebooks/{slug}/export",
+        json={"sections": [first_rel], "target": str(export_target), "formats": ["html", "md"]},
+    )
+    assert exp_res.status_code == 200
+    assert exp_res.json()["sections"] == 1
+    assert (export_target / "index.html").is_file()
+
+    # Invalid export (inside out_dir) -> 400
+    bad_exp = client.post(
+        f"/api/notebooks/{slug}/export",
+        json={"sections": [first_rel], "target": str(tmp_path / "data" / "inside")},
+    )
+    assert bad_exp.status_code == 400
+
+    # Now open-path sees export_target as allowed (returns 501 because xdg-open is mocked None)
+    open_allowed = client.post("/api/open-path", json={"path": str(export_target)})
+    assert open_allowed.status_code == 501

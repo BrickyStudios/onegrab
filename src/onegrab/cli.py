@@ -22,6 +22,7 @@ from onegrab.auth import login
 from onegrab.convert import run_doctor
 from onegrab.dates import exam_window, load_exams, save_exams
 from onegrab.demo import FakeTransport
+from onegrab.export import export_sections, select_sections
 from onegrab.models import Event
 from onegrab.server import create_app
 from onegrab.service import OneGrab
@@ -130,6 +131,42 @@ def main(argv: Sequence[str] | None = None) -> int:
     dates_group.add_argument("--add", metavar="YYYY-MM-DD", help="Add or update an exam date.")
     dates_group.add_argument("--remove", metavar="YYYY-MM-DD", help="Remove an exam date.")
     dates_parser.add_argument("--label", default="", help="Optional label for --add.")
+
+    # 10. export
+    export_parser = subparsers.add_parser("export", help="Export selected sections to a folder.")
+    export_parser.add_argument("slug", help="Notebook slug.")
+    export_parser.add_argument("--to", default=None, help="Target export directory.")
+    export_parser.add_argument(
+        "--section",
+        dest="sections",
+        action="append",
+        default=[],
+        help="Section or group prefix to include (repeatable).",
+    )
+    export_parser.add_argument(
+        "--from", dest="date_from", default=None, help="Start date (YYYY-MM-DD)."
+    )
+    export_parser.add_argument(
+        "--until", dest="date_until", default=None, help="End date, exclusive (YYYY-MM-DD)."
+    )
+    export_parser.add_argument(
+        "--since-last-exam",
+        action="store_true",
+        help="Use exam window (from last exam <= today until next exam).",
+    )
+    export_parser.add_argument(
+        "--format",
+        choices=("html", "md", "both"),
+        default="both",
+        help="Output formats to copy (default: both).",
+    )
+    export_parser.add_argument(
+        "--list",
+        dest="list_only",
+        action="store_true",
+        help="List matching sections and date spans without exporting.",
+    )
+    export_parser.add_argument("--out", default=None, help="Output directory.")
 
     try:
         args = parser.parse_args(argv)
@@ -359,6 +396,86 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(
             f"Window: {w_from.isoformat() if w_from else 'none'} .. "
             f"{w_until.isoformat() if w_until else 'none'}"
+        )
+        return 0
+
+    if args.command == "export":
+        out_dir = Path(args.out) if args.out else None
+        og = OneGrab(out_dir=out_dir)
+        try:
+            nb_dir = safe_join(og.out_dir, args.slug)
+            manifest = og.manifest(args.slug)
+        except (FileNotFoundError, ValueError) as exc:
+            print(f"Error: {exc}")
+            return 1
+
+        date_from: date | str | None = args.date_from
+        date_until: date | str | None = args.date_until
+        if args.since_last_exam:
+            w_from, w_until = exam_window(load_exams(nb_dir), date.today())
+            if w_from is None:
+                print(
+                    f"Error: no exam on or before today recorded for {args.slug}. "
+                    "Add one with: onegrab dates"
+                )
+                return 1
+            date_from = w_from
+            if date_until is None:
+                date_until = w_until
+
+        try:
+            rels = select_sections(
+                manifest,
+                prefixes=args.sections,
+                date_from=date_from,
+                date_until=date_until,
+            )
+        except ValueError as exc:
+            print(f"Error: {exc}")
+            return 1
+
+        if not rels:
+            print("No matching sections selected.")
+            return 1
+
+        sec_by_rel = {
+            s.get("rel"): s
+            for s in manifest.get("sections", [])
+            if isinstance(s, dict)
+        }
+        if args.list_only:
+            for rel in rels:
+                sec = sec_by_rel[rel]
+                pages = sec.get("pages", [])
+                created_dates = [p["created"] for p in pages if p.get("created")]
+                updated_dates = [p["updated"] for p in pages if p.get("updated")]
+                span_start = min(created_dates) if created_dates else "-"
+                span_end = max(updated_dates) if updated_dates else "-"
+                print(f"{rel} ({len(pages)} pages, {span_start} .. {span_end})")
+            return 0
+
+        if not args.to:
+            print("Error: --to DIR is required unless --list is used.")
+            return 1
+
+        formats = ("html", "md") if args.format == "both" else (args.format,)
+        target_dir = Path(args.to).expanduser()
+        try:
+            res = export_sections(
+                og.out_dir,
+                args.slug,
+                rels,
+                target_dir,
+                formats=formats,
+            )
+        except (FileNotFoundError, ValueError) as exc:
+            print(f"Error: {exc}")
+            return 1
+
+        mb = res["bytes"] / (1024 * 1024)
+        print(
+            f"Exported {res['sections']} sections ({res['pages']} pages, {mb:.1f} MB) "
+            f"to {res['target']}"
         )
         return 0
 

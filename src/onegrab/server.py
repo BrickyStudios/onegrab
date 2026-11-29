@@ -5,8 +5,11 @@ from __future__ import annotations
 import collections
 import json
 import mimetypes
+import os
 import queue
 import re
+import shutil
+import subprocess
 import threading
 import uuid
 from collections.abc import AsyncGenerator
@@ -23,6 +26,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from onegrab.auth import login as auth_login
 from onegrab.convert import find_one2html
 from onegrab.dates import exam_window, load_exams, save_exams
+from onegrab.export import export_sections
 from onegrab.models import Event
 from onegrab.service import OneGrab
 from onegrab.sharepoint import discover as sp_discover
@@ -96,6 +100,24 @@ def _get_hostname(host_header: str) -> str:
     return host_header.split(":")[0].strip().lower()
 
 
+def _default_export_dir() -> Path:
+    if env_docs := os.environ.get("XDG_DOCUMENTS_DIR"):
+        return Path(env_docs) / "onegrab"
+    if xdg_user_dir := shutil.which("xdg-user-dir"):
+        try:
+            proc = subprocess.run(
+                [xdg_user_dir, "DOCUMENTS"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                return Path(proc.stdout.strip()) / "onegrab"
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return Path.home() / "Documents" / "onegrab"
+
+
 def create_app(
     service: OneGrab,
     *,
@@ -109,6 +131,8 @@ def create_app(
     global_lock = threading.Lock()
     jobs_lock = threading.Lock()
     jobs: collections.OrderedDict[str, Job] = collections.OrderedDict()
+    export_targets_lock = threading.Lock()
+    export_targets: set[Path] = set()
 
     allowed_hostnames = {"localhost", "127.0.0.1", "::1", "[::1]"} | {
         h.lower() for h in allow_hosts
@@ -170,12 +194,15 @@ def create_app(
     @app.get("/api/state")
     async def get_state() -> dict:
         one2html_path = find_one2html()
+        export_dir = await run_in_threadpool(_default_export_dir)
         return {
             "version": __version__,
             "out_dir": str(service.out_dir),
             "demo": demo,
             "one2html": str(one2html_path) if one2html_path else None,
             "busy": global_lock.locked(),
+            "folder_picker": bool(shutil.which("zenity")),
+            "export_dir": str(export_dir),
         }
 
     @app.post("/api/login")
@@ -463,6 +490,110 @@ def create_app(
             return _err(404, "not_found", str(exc))
         except ValueError as exc:
             return _err(400, "bad_request", str(exc))
+
+    @app.post("/api/notebooks/{slug}/export")
+    async def post_export(slug: str, request: Request) -> JSONResponse:
+        try:
+            body = await request.json()
+        except Exception:
+            return _err(400, "bad_request", "Invalid JSON body")
+        if not isinstance(body, dict):
+            return _err(400, "bad_request", "Body must be a JSON object")
+
+        sections = body.get("sections")
+        target = body.get("target")
+        formats = body.get("formats", ["html", "md"])
+        if not isinstance(sections, list) or not all(isinstance(s, str) for s in sections):
+            return _err(400, "bad_request", "sections must be a list of strings")
+        if not isinstance(target, str) or not target.strip():
+            return _err(400, "bad_request", "Missing required field: target")
+        if not isinstance(formats, list) or not all(isinstance(f, str) for f in formats):
+            return _err(400, "bad_request", "formats must be a list of strings")
+
+        target_path = Path(target.strip()).expanduser()
+        try:
+            await run_in_threadpool(_resolve_nb_dir, slug)
+            res = await run_in_threadpool(
+                export_sections,
+                service.out_dir,
+                slug,
+                sections,
+                target_path,
+                formats=formats,
+            )
+            with export_targets_lock:
+                export_targets.add(Path(res["target"]).resolve())
+            return JSONResponse(status_code=200, content=res)
+        except FileNotFoundError as exc:
+            return _err(404, "not_found", str(exc))
+        except ValueError as exc:
+            return _err(400, "bad_request", str(exc))
+
+    @app.post("/api/open-path")
+    async def post_open_path(request: Request) -> JSONResponse:
+        try:
+            body = await request.json()
+        except Exception:
+            return _err(400, "bad_request", "Invalid JSON body")
+        path_val = body.get("path") if isinstance(body, dict) else None
+        if not isinstance(path_val, str) or not path_val.strip():
+            return _err(400, "bad_request", "Missing required field: path")
+
+        resolved = Path(path_val.strip()).expanduser().resolve()
+        with export_targets_lock:
+            allowed = resolved in export_targets
+        if not allowed:
+            return _err(403, "forbidden", "Path is not an export target of this session")
+
+        xdg_open = shutil.which("xdg-open")
+        if not xdg_open:
+            return JSONResponse(
+                status_code=501,
+                content={"error": "no_opener", "message": "xdg-open is not installed"},
+            )
+        subprocess.Popen(
+            [xdg_open, str(resolved)],
+            start_new_session=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        return JSONResponse(status_code=200, content={"ok": True})
+
+    @app.post("/api/pick-folder")
+    async def post_pick_folder(request: Request) -> JSONResponse:
+        zenity = shutil.which("zenity")
+        if not zenity:
+            return JSONResponse(status_code=501, content={"error": "no_picker"})
+
+        start_val: str | None = None
+        try:
+            raw = await request.body()
+            if raw.strip():
+                body = json.loads(raw)
+                if isinstance(body, dict) and isinstance(body.get("start"), str):
+                    start_val = body["start"].strip() or None
+        except Exception:
+            return _err(400, "bad_request", "Invalid JSON body")
+
+        cmd = [zenity, "--file-selection", "--directory", "--title=Export to"]
+        if start_val:
+            start_path = Path(start_val).expanduser()
+            if start_path.exists():
+                cmd.append(f"--filename={str(start_path).rstrip('/')}/")
+            elif start_path.parent.exists():
+                cmd.append(f"--filename={str(start_path.parent).rstrip('/')}/")
+
+        def run_zenity() -> str | None:
+            try:
+                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+            except subprocess.TimeoutExpired:
+                return None
+            if proc.returncode == 0 and proc.stdout.strip():
+                return proc.stdout.strip()
+            return None
+
+        chosen = await run_in_threadpool(run_zenity)
+        return JSONResponse(status_code=200, content={"path": chosen})
 
     @app.get("/api/search")
     async def search_notes(q: str = "", slug: str | None = None, limit: int = 30) -> dict:
