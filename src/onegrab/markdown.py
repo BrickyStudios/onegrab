@@ -309,20 +309,26 @@ def _extract_page_assets(html_content: str, asset_dir: Path) -> tuple[list[str],
 class _NavAnchorParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
-        self.anchors: list[tuple[str, str]] = []
+        self.anchors: list[tuple[str, str, int]] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag.lower() == "a":
             d = {k.lower(): v for k, v in attrs if v is not None}
             if "href" in d and "title" in d:
-                self.anchors.append((d["title"], d["href"]))
+                level = 1
+                for cls in d.get("class", "").split():
+                    m = re.fullmatch(r"l([1-9]\d*)", cls)
+                    if m:
+                        level = int(m.group(1))
+                        break
+                self.anchors.append((d["title"], d["href"], level))
 
 
-def section_pages(html_dir: Path, stem: str) -> list[tuple[str, Path]]:
-    """Return (title, page_file_path) in OneNote order for section."""
+def section_pages_with_levels(html_dir: Path, stem: str) -> list[tuple[str, Path, int]]:
+    """Return (title, page_file_path, level) in OneNote order for section."""
     index_file = html_dir / f"{stem}.html"
     page_dir = html_dir / stem
-    page_files: list[tuple[str, Path]] = []
+    page_files: list[tuple[str, Path, int]] = []
 
     if index_file.is_file():
         idx_html = index_file.read_text(encoding="utf-8", errors="replace")
@@ -330,13 +336,13 @@ def section_pages(html_dir: Path, stem: str) -> list[tuple[str, Path]]:
         parser.feed(idx_html)
         parser.close()
 
-        for raw_title, href in parser.anchors:
+        for raw_title, href, level in parser.anchors:
             clean_href = unquote(href.split("?")[0].split("#")[0]).strip()
             target_fn = Path(clean_href).name
             target_path = page_dir / target_fn
             if target_path.is_file():
                 page_title = html.unescape(raw_title).strip() or target_fn
-                page_files.append((page_title, target_path))
+                page_files.append((page_title, target_path, level))
 
     if not page_files and page_dir.is_dir():
         for h in sorted(page_dir.glob("*.html")):
@@ -346,9 +352,14 @@ def section_pages(html_dir: Path, stem: str) -> list[tuple[str, Path]]:
             content = h.read_text(encoding="utf-8", errors="replace")
             doc = convert(content)
             title = doc.title or h.stem
-            page_files.append((title, h))
+            page_files.append((title, h, 1))
 
     return page_files
+
+
+def section_pages(html_dir: Path, stem: str) -> list[tuple[str, Path]]:
+    """Return (title, page_file_path) in OneNote order for section."""
+    return [(title, path) for title, path, _ in section_pages_with_levels(html_dir, stem)]
 
 
 def page_to_markdown(html_path: Path, title: str, assets_dir: Path) -> tuple[str, dict]:

@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from onegrab.markdown import page_to_markdown, section_pages
+from onegrab.markdown import page_to_markdown, section_pages_with_levels
 from onegrab.models import Event, NotebookInfo, SearchHit
 from onegrab.sync import load_index
 
@@ -109,9 +109,9 @@ def build(
 
         pages_out: list[dict] = []
         if is_converted:
-            pages_found = section_pages(html_dir, stem)
+            pages_found = section_pages_with_levels(html_dir, stem)
             seen_filenames: collections.Counter[str] = collections.Counter()
-            for page_title, html_file in pages_found:
+            for page_title, html_file, level in pages_found:
                 safe_title = re.sub(r'[\\/*?:"<>|]', "_", page_title).strip() or stem
                 safe_title = safe_title[:120]
                 count = seen_filenames[safe_title]
@@ -133,6 +133,7 @@ def build(
                 pages_out.append(
                     {
                         "title": page_title,
+                        "level": level,
                         "html": f"html/{rel_dir_prefix}{stem}/{html_file.name}",
                         "md": f"md/{rel_dir_prefix}{stem}/{fn}",
                         "images": len(meta["images"]),
