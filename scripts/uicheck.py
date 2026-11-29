@@ -62,6 +62,8 @@ class Server:
                 "--out",
                 str(Path(self.tmp.name) / "out"),
             ],
+            # isolate from the user's own config (user.css theme)
+            env={**os.environ, "XDG_CONFIG_HOME": str(Path(self.tmp.name) / "config")},
             stdout=open(self.log, "w"),
             stderr=subprocess.STDOUT,
             cwd=ROOT,
