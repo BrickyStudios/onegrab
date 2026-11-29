@@ -98,6 +98,9 @@ class SyncResult:
     unchanged: int = 0
     vanished: int = 0
     converted: int = 0
+    to_download: int = 0
+    new: int = 0
+    changed: int = 0
     failed_sections: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     login_expired: bool = False

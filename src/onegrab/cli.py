@@ -277,6 +277,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 args.url,
                 names=args.notebooks,
                 include_recycle_bin=args.recycle_bin,
+                only_check=args.check,
                 convert=not args.no_convert and not args.check,
                 force_convert=args.force_convert,
                 progress=on_event,
@@ -284,10 +285,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
 
             for res in results:
-                print(
-                    f"{res.slug}: downloaded {res.downloaded}, unchanged {res.unchanged}, "
-                    f"vanished {res.vanished}, converted {res.converted}"
-                )
+                if args.check:
+                    print(
+                        f"{res.slug}: would download {res.to_download} "
+                        f"({res.new} new, {res.changed} changed), unchanged {res.unchanged}"
+                    )
+                else:
+                    print(
+                        f"{res.slug}: downloaded {res.downloaded}, unchanged {res.unchanged}, "
+                        f"vanished {res.vanished}, converted {res.converted}"
+                    )
                 for err in res.errors:
                     print(f"  Error: {err}")
 

@@ -12,6 +12,8 @@ admin consent. Only files that are new or changed are downloaded on later runs.
 
 ## What you get
 
+By default notebooks are stored under `~/.local/share/onegrab/notebooks` (`$XDG_DATA_HOME/onegrab/notebooks` when set; override with `--out` or `$ONEGRAB_OUT`):
+
 ```
 <out>/<notebook>/raw/        the original .one files (section groups become folders)
 <out>/<notebook>/html/       every page as HTML, with its images and attachments
@@ -55,12 +57,13 @@ CLI:
 ```sh
 onegrab login    https://contoso.sharepoint.com/sites/Class-2026
 onegrab discover https://contoso.sharepoint.com/sites/Class-2026
-onegrab sync     https://contoso.sharepoint.com/sites/Class-2026 --out ./notebooks
-onegrab search   "quadratic" --out ./notebooks
+onegrab sync     https://contoso.sharepoint.com/sites/Class-2026
+onegrab search   "quadratic"
 ```
 
 The link can be a whole site (finds every notebook on it) or a notebook folder. `--recycle-bin`
-includes deleted pages, `--check` shows what would be downloaded, `--notebook NAME` picks one.
+includes deleted pages, `--check` shows what would be downloaded without writing files,
+`--notebook NAME` picks one, and `--out DIR` chooses a different library folder.
 
 Try the UI without an account: `./scripts/fetch_samples.sh && onegrab serve --demo tests/samples`.
 

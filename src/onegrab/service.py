@@ -17,6 +17,15 @@ from onegrab.sharepoint import discover
 from onegrab.sync import safe_join, sync_notebook
 
 
+def default_out_dir() -> Path:
+    """Return the default library directory."""
+    if env_out := os.environ.get("ONEGRAB_OUT"):
+        return Path(env_out)
+    if xdg := os.environ.get("XDG_DATA_HOME"):
+        return Path(xdg) / "onegrab" / "notebooks"
+    return Path.home() / ".local" / "share" / "onegrab" / "notebooks"
+
+
 class OneGrab:
     """High-level facade for discovery, sync, conversion, and querying."""
 
@@ -26,12 +35,7 @@ class OneGrab:
         profile_dir: Path | None = None,
         transport_factory: Callable[[], contextlib.AbstractContextManager] | None = None,
     ) -> None:
-        if out_dir is not None:
-            self.out_dir = Path(out_dir)
-        elif env_out := os.environ.get("ONEGRAB_OUT"):
-            self.out_dir = Path(env_out)
-        else:
-            self.out_dir = Path("./onegrab-data")
+        self.out_dir = Path(out_dir) if out_dir is not None else default_out_dir()
 
         self.profile_dir = profile_dir
 
@@ -57,6 +61,7 @@ class OneGrab:
         names: list[str] | None = None,
         *,
         include_recycle_bin: bool = False,
+        only_check: bool = False,
         convert: bool = True,
         force_convert: bool = False,
         progress: Callable[[Event], None] | None = None,
@@ -76,10 +81,11 @@ class OneGrab:
                     nb,
                     self.out_dir,
                     include_recycle_bin=include_recycle_bin,
+                    only_check=only_check,
                     progress=progress,
                     cancel=cancel,
                 )
-                if convert and not res.cancelled and not res.login_expired:
+                if convert and not only_check and not res.cancelled and not res.login_expired:
                     try:
                         converted_cnt, failed_rels = convert_notebook(
                             self.out_dir,
