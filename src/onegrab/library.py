@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 from onegrab.markdown import page_to_markdown, section_pages_with_levels
 from onegrab.models import Event, NotebookInfo, SearchHit
 from onegrab.sync import load_index
+from onegrab.toc import load_toc_data, order_sections
 
 
 def _escape_snippet(snippet: str) -> str:
@@ -89,9 +90,14 @@ def build(
             pass
 
     index = load_index(raw_dir)
+    toc_order, toc_colors = load_toc_data(
+        nb_dir, raw_dir, index, progress=progress, slug=slug
+    )
     sections_out: list[dict] = []
 
     for rel in sorted(index.keys()):
+        if not rel.lower().endswith(".one"):
+            continue
         state = convert_state.get(rel, {})
         is_converted = bool(state.get("ok"))
         err = str(state.get("error") or "")
@@ -146,11 +152,14 @@ def build(
                 )
 
         raw_meta = index.get(rel, {})
+        raw_color = toc_colors.get(rel)
+        color = raw_color if isinstance(raw_color, str) and raw_color else None
         sections_out.append(
             {
                 "rel": rel,
                 "name": stem,
                 "group": group,
+                "color": color,
                 "converted": is_converted,
                 "error": err,
                 "modified": str(raw_meta.get("modified") or ""),
@@ -158,6 +167,8 @@ def build(
                 "pages": pages_out,
             }
         )
+
+    sections_out = order_sections(sections_out, toc_order)
 
     built_time = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     manifest_data = {
@@ -249,7 +260,7 @@ def list_notebooks(out_dir: Path) -> list[NotebookInfo]:
         size = sum(int(item.get("size", item.get("bytes", 0))) for item in raw_index.values())
 
         manifest_file = sub / "manifest.json"
-        sections_count = len(raw_index)
+        sections_count = sum(1 for rel in raw_index if rel.lower().endswith(".one"))
         pages_count = 0
         if manifest_file.is_file():
             try:

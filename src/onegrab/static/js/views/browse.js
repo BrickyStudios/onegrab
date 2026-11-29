@@ -491,17 +491,22 @@ export async function renderBrowse(container, slug, queryParams = {}) {
         const sec = item.section;
         const hue = hueForName(sec.name);
         const secTitle = sec.converted ? sec.name : (sec.error || "Conversion failed");
+        const hasColor = typeof sec.color === "string" && sec.color.length > 0;
+        const styleParts = [`--depth: ${depth}`, `--sec-hue: ${hue}`];
+        if (hasColor) {
+          styleParts.push(`--sec-color: ${sec.color}`);
+        }
 
         const secBtn = h("button", {
           type: "button",
-          class: `tree-row tree-section${sec.converted ? "" : " is-unconverted"}`,
+          class: `tree-row tree-section${sec.converted ? "" : " is-unconverted"}${hasColor ? " has-sec-color" : ""}`,
           "data-testid": "section-tab",
           "data-rel": sec.rel,
           role: "treeitem",
           "aria-selected": "false",
           tabindex: "-1",
           title: secTitle,
-          style: `--depth: ${depth}; --sec-hue: ${hue}`,
+          style: styleParts.join("; "),
           onclick: () => {
             setTreeFocusTarget(secBtn);
             selectSection(sec);

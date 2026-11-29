@@ -39,6 +39,30 @@ def find_one2html() -> Path | None:
     return None
 
 
+def find_toc_tool() -> Path | None:
+    """Find the onegrab-toc executable."""
+    if env := os.environ.get("ONEGRAB_TOC_TOOL"):
+        p = Path(env)
+        if p.is_file() and os.access(p, os.X_OK):
+            return p
+
+    from onegrab.converter_build import built_toc_tool
+
+    own = built_toc_tool()
+    if own.is_file() and os.access(own, os.X_OK):
+        return own
+
+    which = shutil.which("onegrab-toc")
+    if which:
+        return Path(which)
+
+    cargo = Path.home() / ".cargo" / "bin" / "onegrab-toc"
+    if cargo.is_file() and os.access(cargo, os.X_OK):
+        return cargo
+
+    return None
+
+
 def convert_section(one_file: Path, html_dir: Path, timeout_s: int = 300) -> tuple[bool, str]:
     """Convert a single .one file into HTML tree under html_dir."""
     bin_path = find_one2html()
@@ -92,11 +116,14 @@ def convert_notebook(
             pass
 
     index = load_index(raw_dir)
-    total = len(index)
+    section_items = [
+        (rel, meta) for rel, meta in index.items() if rel.lower().endswith(".one")
+    ]
+    total = len(section_items)
     converted_count = 0
     failed_rels: list[str] = []
 
-    for rel, meta in index.items():
+    for rel, meta in section_items:
         if cancel and cancel.is_set():
             break
 
@@ -163,6 +190,7 @@ def convert_notebook(
 def run_doctor() -> dict:
     """Check availability of external tools and environment."""
     one2html_bin = find_one2html()
+    toc_bin = find_toc_tool()
     ms_playwright = Path.home() / ".cache" / "ms-playwright"
     has_browser = False
     if ms_playwright.is_dir():
@@ -173,6 +201,7 @@ def run_doctor() -> dict:
     return {
         "one2html": str(one2html_bin) if one2html_bin else None,
         "one2html_patched": bool(one2html_bin and one2html_bin == built_converter()),
+        "onegrab_toc": str(toc_bin) if toc_bin else None,
         "playwright_browser": has_browser,
         "profile_dir": str(default_profile_dir()),
     }

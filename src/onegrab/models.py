@@ -13,6 +13,7 @@ class RemoteFile:
     rel: str
     size: int
     modified: str
+    kind: str = "section"
 
     def to_dict(self) -> dict:
         return {
@@ -20,6 +21,7 @@ class RemoteFile:
             "rel": self.rel,
             "size": self.size,
             "modified": self.modified,
+            "kind": self.kind,
         }
 
 

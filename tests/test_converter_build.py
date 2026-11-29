@@ -10,6 +10,8 @@ from onegrab.converter_build import (
     STROKE_PATCH,
     apply_stroke_patch,
     built_converter,
+    built_toc_tool,
+    prepare_build_dir,
 )
 
 
@@ -66,3 +68,37 @@ def test_patched_converter_parses_sample_that_stock_fails(tmp_path):
         pytest.skip("run `onegrab install-converter` first")
     ok, err = convert.convert_section(sample, tmp_path / "html")
     assert ok, err
+
+
+def test_prepare_build_dir_includes_toc_helper(tmp_path: Path) -> None:
+    wrapper, toc_dir = prepare_build_dir(tmp_path)
+    assert (wrapper / "Cargo.toml").is_file()
+    assert (wrapper / "src" / "lib.rs").is_file()
+    assert "onenote_parser" in (wrapper / "Cargo.toml").read_text(encoding="utf-8")
+
+    cargo_toml = toc_dir / "Cargo.toml"
+    main_rs = toc_dir / "src" / "main.rs"
+    assert cargo_toml.is_file()
+    assert main_rs.is_file()
+    cargo_text = cargo_toml.read_text(encoding="utf-8")
+    assert 'name = "onegrab-toc"' in cargo_text
+    assert "onenote_parser" in cargo_text
+    assert "typed-path" in cargo_text
+    assert "serde_json" in cargo_text
+
+
+def test_find_toc_tool_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_env = tmp_path / "env-toc"
+    fake_env.write_text("#!/bin/sh\n", encoding="utf-8")
+    fake_env.chmod(0o755)
+    monkeypatch.setenv("ONEGRAB_TOC_TOOL", str(fake_env))
+    assert convert.find_toc_tool() == fake_env
+
+    own_home = tmp_path / "data"
+    monkeypatch.delenv("ONEGRAB_TOC_TOOL")
+    monkeypatch.setenv("XDG_DATA_HOME", str(own_home))
+    own = built_toc_tool()
+    own.parent.mkdir(parents=True)
+    own.write_text("#!/bin/sh\n", encoding="utf-8")
+    own.chmod(0o755)
+    assert convert.find_toc_tool() == own

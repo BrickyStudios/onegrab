@@ -191,25 +191,31 @@ def sync_notebook(
     local = load_index(raw_dir)
     sync_plan = plan(remote, local)
 
+    sec_new = [r for r in sync_plan.new if r.kind == "section"]
+    sec_changed = [r for r in sync_plan.changed if r.kind == "section"]
+    sec_unchanged = [r for r in sync_plan.unchanged if r.kind == "section"]
+    sec_vanished = [rel for rel in sync_plan.vanished if rel.lower().endswith(".one")]
+    sec_to_download = sec_new + sec_changed
+
     if progress:
         progress(
             Event(
                 "plan",
                 notebook=nb.name,
-                total=len(sync_plan.to_download),
+                total=len(sec_to_download),
                 message=(
-                    f"{len(sync_plan.new)} new, {len(sync_plan.changed)} changed, "
-                    f"{len(sync_plan.unchanged)} unchanged"
+                    f"{len(sec_new)} new, {len(sec_changed)} changed, "
+                    f"{len(sec_unchanged)} unchanged"
                 ),
             )
         )
 
-    if sync_plan.vanished and progress:
+    if sec_vanished and progress:
         progress(
             Event(
                 "warning",
                 notebook=nb.name,
-                message=f"{len(sync_plan.vanished)} vanished remote files kept on disk",
+                message=f"{len(sec_vanished)} vanished remote files kept on disk",
             )
         )
 
@@ -218,12 +224,12 @@ def sync_notebook(
             notebook=nb.name,
             slug=slug,
             downloaded=0,
-            unchanged=len(sync_plan.unchanged),
-            vanished=len(sync_plan.vanished),
+            unchanged=len(sec_unchanged),
+            vanished=len(sec_vanished),
             converted=0,
-            to_download=len(sync_plan.to_download),
-            new=len(sync_plan.new),
-            changed=len(sync_plan.changed),
+            to_download=len(sec_to_download),
+            new=len(sec_new),
+            changed=len(sec_changed),
             failed_sections=[],
             errors=[],
             login_expired=False,
@@ -235,7 +241,9 @@ def sync_notebook(
     errors: list[str] = []
     cancelled = False
     login_expired = False
-    to_download = sync_plan.to_download
+    to_download = [r for r in sync_plan.to_download if r.kind == "section"] + [
+        r for r in sync_plan.to_download if r.kind != "section"
+    ]
 
     for d in to_download:
         if cancel and cancel.is_set():
@@ -274,19 +282,20 @@ def sync_notebook(
         try:
             tmp_target.write_bytes(data)
             os.replace(tmp_target, target)
-            downloaded += 1
+            if d.kind == "section":
+                downloaded += 1
         finally:
             if tmp_target.exists():
                 tmp_target.unlink()
 
-        if progress:
+        if progress and d.kind == "section":
             progress(
                 Event(
                     "download",
                     notebook=nb.name,
                     section=d.rel,
                     done=downloaded,
-                    total=len(to_download),
+                    total=len(sec_to_download),
                 )
             )
 
@@ -313,8 +322,8 @@ def sync_notebook(
         notebook=nb.name,
         slug=slug,
         downloaded=downloaded,
-        unchanged=len(sync_plan.unchanged),
-        vanished=len(sync_plan.vanished),
+        unchanged=len(sec_unchanged),
+        vanished=len(sec_vanished),
         converted=0,
         failed_sections=[],
         errors=errors,

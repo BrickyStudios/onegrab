@@ -911,7 +911,13 @@ body:has(.browse-pane) .app-header {
   height: 20px;
   border-radius: 0 2px 2px 0;
   flex-shrink: 0;
-  background-color: hsl(var(--sec-hue) 60% var(--marker-l));
+  background-color: var(--sec-color, hsl(var(--sec-hue) 60% var(--marker-l)));
+}
+
+@media (prefers-color-scheme: dark) {
+  .tree-section.has-sec-color:not(.is-unconverted) .sec-marker {
+    filter: saturate(1.15) brightness(0.9);
+  }
 }
 
 .tree-section.is-unconverted .sec-marker {

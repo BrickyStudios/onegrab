@@ -154,3 +154,55 @@ def test_sync_notebook_cancellation(sample_root: Path, tmp_path: Path) -> None:
     # Index still saved for what was downloaded
     raw_dir = out_dir / res.slug / "raw"
     assert (raw_dir / "index.json").is_file()
+
+
+def test_sync_downloads_onetoc2_and_ignores_in_convert_and_manifest(
+    sample_root: Path, tmp_path: Path
+) -> None:
+    from onegrab.convert import convert_notebook, find_one2html
+    from onegrab.library import build
+    from onegrab.sync import load_index
+
+    fake_dir = tmp_path / "fake_remote"
+    shutil.copytree(sample_root, fake_dir)
+
+    site_url = "https://tenant.sharepoint.com/sites/Demo"
+    fake = FakeTransport.from_directory(fake_dir, site_url)
+    nb = discover(fake, site_url)[0]
+
+    toc_files = [f for f in nb.files if f.kind == "toc"]
+    sec_files = [f for f in nb.files if f.kind == "section"]
+    assert len(sec_files) == 4
+    assert any(f.rel == "Abrir Bloco de Anotações.onetoc2" for f in toc_files)
+    assert all("OneNote_RecycleBin" not in f.rel for f in toc_files)
+
+    out_dir = tmp_path / "out"
+    res1 = sync_notebook(fake, nb, out_dir)
+    assert res1.downloaded == 4
+    raw_dir = out_dir / res1.slug / "raw"
+    toc_local = raw_dir / "Abrir Bloco de Anotações.onetoc2"
+    assert toc_local.is_file()
+    orig_toc = sample_root / "Notebook created on OneNote App" / "Abrir Bloco de Anotações.onetoc2"
+    assert toc_local.read_bytes() == orig_toc.read_bytes()
+
+    index = load_index(raw_dir)
+    assert "Abrir Bloco de Anotações.onetoc2" in index
+    assert index["Abrir Bloco de Anotações.onetoc2"]["size"] == orig_toc.stat().st_size
+
+    # Touch .onetoc2 remotely -> re-downloaded on next sync without altering section count
+    fake.touch(
+        "Notebook created on OneNote App/Abrir Bloco de Anotações.onetoc2",
+        b"updated toc bytes",
+    )
+    res2 = sync_notebook(fake, nb, out_dir)
+    assert res2.downloaded == 0
+    assert res2.unchanged == 4
+    assert toc_local.read_bytes() == b"updated toc bytes"
+
+    if find_one2html() is not None:
+        conv_cnt, failed = convert_notebook(out_dir, res1.slug)
+        assert conv_cnt == 4
+        assert failed == []
+        manifest = build(out_dir, res1.slug)
+        assert len(manifest["sections"]) == 4
+        assert all(s["rel"].lower().endswith(".one") for s in manifest["sections"])

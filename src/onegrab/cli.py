@@ -214,6 +214,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif not doc["one2html_patched"]:
             print("  this converter fails on some notebooks; for the fixed build run:")
             print("  onegrab install-converter")
+        print(
+            f"onegrab-toc: {doc['onegrab_toc'] or 'not found (run onegrab install-converter)'}"
+        )
         print(f"Playwright browser: {'installed' if doc['playwright_browser'] else 'missing'}")
         if not doc["playwright_browser"]:
             print("  install it with: onegrab install-browser")

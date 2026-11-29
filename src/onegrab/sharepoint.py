@@ -174,7 +174,7 @@ def list_libraries(transport: Transport, site_url: str) -> list[str]:
 def notebook_files(
     transport: Transport, site_url: str, folder: str, *, include_recycle_bin: bool = False
 ) -> list[RemoteFile]:
-    """Collect all *.one files below folder recursively."""
+    """Collect all *.one and *.onetoc2 files below folder recursively."""
     prefix = folder.rstrip("/") + "/"
     unquoted_prefix = unquote(prefix).rstrip("/") + "/"
 
@@ -193,24 +193,32 @@ def notebook_files(
 
         for f in files:
             name = str(f.get("Name") or "")
-            if name.lower().endswith(".one"):
-                server_rel = str(f.get("ServerRelativeUrl") or "")
-                unquoted_file = unquote(server_rel)
-                if unquoted_file.startswith(unquoted_prefix):
-                    rel = unquoted_file[len(unquoted_prefix) :]
-                elif server_rel.startswith(prefix):
-                    rel = unquote(server_rel[len(prefix) :])
-                else:
-                    rel = unquote(server_rel.split("/")[-1])
-                rel = rel.lstrip("/")
-                result.append(
-                    RemoteFile(
-                        path=server_rel,
-                        rel=rel,
-                        size=int(f.get("Length") or 0),
-                        modified=str(f.get("TimeLastModified") or ""),
-                    )
+            lower_name = name.lower()
+            if lower_name.endswith(".one"):
+                kind = "section"
+            elif lower_name.endswith(".onetoc2"):
+                kind = "toc"
+            else:
+                continue
+
+            server_rel = str(f.get("ServerRelativeUrl") or "")
+            unquoted_file = unquote(server_rel)
+            if unquoted_file.startswith(unquoted_prefix):
+                rel = unquoted_file[len(unquoted_prefix) :]
+            elif server_rel.startswith(prefix):
+                rel = unquote(server_rel[len(prefix) :])
+            else:
+                rel = unquote(server_rel.split("/")[-1])
+            rel = rel.lstrip("/")
+            result.append(
+                RemoteFile(
+                    path=server_rel,
+                    rel=rel,
+                    size=int(f.get("Length") or 0),
+                    modified=str(f.get("TimeLastModified") or ""),
+                    kind=kind,
                 )
+            )
 
         for subf in subfolders:
             sub_name = str(subf.get("Name") or "")
@@ -271,12 +279,13 @@ def discover(
                 transport, site_url, current_folder, include_recycle_bin=include_recycle_bin
             )
             folder_name = unquote(current_folder).rstrip("/").split("/")[-1]
+            section_count = sum(1 for f in files_list if f.kind == "section")
             discovered.append(
                 DiscoveredNotebook(
                     name=folder_name,
                     site_url=site_url,
                     folder=current_folder,
-                    sections=len(files_list),
+                    sections=section_count,
                     size=sum(f.size for f in files_list),
                     files=files_list,
                 )
@@ -309,14 +318,15 @@ def discover(
             cand_files = notebook_files(
                 transport, site_url, cand, include_recycle_bin=include_recycle_bin
             )
-            if cand_files:
+            cand_sections = sum(1 for f in cand_files if f.kind == "section")
+            if cand_sections:
                 cand_name = unquote(cand).rstrip("/").split("/")[-1]
                 discovered.append(
                     DiscoveredNotebook(
                         name=cand_name,
                         site_url=site_url,
                         folder=cand,
-                        sections=len(cand_files),
+                        sections=cand_sections,
                         size=sum(f.size for f in cand_files),
                         files=cand_files,
                     )

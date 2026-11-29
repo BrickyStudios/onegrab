@@ -45,6 +45,14 @@ def test_cli_doctor(capsys: pytest.CaptureFixture[str]) -> None:
     assert "Profile directory:" in captured.out
 
 
+def test_cli_doctor_reports_toc_tool(capsys: pytest.CaptureFixture[str]) -> None:
+    ret = main(["doctor"])
+    assert ret == 0
+
+    captured = capsys.readouterr()
+    assert "onegrab-toc:" in captured.out
+
+
 def test_cli_search_empty(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     empty_dir = tmp_path / "empty"
     empty_dir.mkdir()
