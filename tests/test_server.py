@@ -430,3 +430,25 @@ def test_server_export_open_path_and_pick_folder(
     # Now open-path sees export_target as allowed (returns 501 because xdg-open is mocked None)
     open_allowed = client.post("/api/open-path", json={"path": str(export_target)})
     assert open_allowed.status_code == 501
+
+
+def test_server_user_css(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    og = OneGrab(out_dir=tmp_path / "data")
+    app = create_app(og, demo=True, allow_hosts=("testserver",))
+    client = TestClient(app)
+
+    cfg_dir = tmp_path / "xdg-config"
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(cfg_dir))
+
+    res_missing = client.get("/user.css")
+    assert res_missing.status_code == 200
+    assert res_missing.headers["content-type"].startswith("text/css")
+    assert res_missing.text == ""
+
+    css_file = cfg_dir / "onegrab" / "user.css"
+    css_file.parent.mkdir(parents=True)
+    css_file.write_text(":root { --primary: #112233; }\n", encoding="utf-8")
+
+    res_present = client.get("/user.css")
+    assert res_present.status_code == 200
+    assert "--primary: #112233" in res_present.text

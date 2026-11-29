@@ -92,3 +92,35 @@ export function cancelJob(jobId) {
     method: "POST",
   });
 }
+
+export function getDates(slug) {
+  return request(`/api/notebooks/${encodeURIComponent(slug)}/dates`);
+}
+
+export function putDates(slug, exams) {
+  return request(`/api/notebooks/${encodeURIComponent(slug)}/dates`, {
+    method: "PUT",
+    body: { exams },
+  });
+}
+
+export function postExport(slug, sections, target, formats = ["html", "md"]) {
+  return request(`/api/notebooks/${encodeURIComponent(slug)}/export`, {
+    method: "POST",
+    body: { sections, target, formats },
+  });
+}
+
+export function postOpenPath(path) {
+  return request("/api/open-path", {
+    method: "POST",
+    body: { path },
+  });
+}
+
+export function postPickFolder(start = null) {
+  return request("/api/pick-folder", {
+    method: "POST",
+    body: { start },
+  });
+}

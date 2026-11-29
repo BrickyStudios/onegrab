@@ -89,6 +89,12 @@ Try the UI without an account: `./scripts/fetch_samples.sh && onegrab serve --de
 - The web UI has no login of its own and listens on `127.0.0.1` only. It rejects foreign `Host`
   headers. Do not expose it to a network.
 
+## Theming
+
+Create `~/.config/onegrab/user.css` (or `$XDG_CONFIG_HOME/onegrab/user.css`) to override any of the
+`:root` CSS variables: `--bg`, `--sheet`, `--ink`, `--muted`, `--line`, `--primary`,
+`--primary-hover`, `--on-primary`, `--mark`, `--ok`, `--error`.
+
 ## Development
 
 ```sh

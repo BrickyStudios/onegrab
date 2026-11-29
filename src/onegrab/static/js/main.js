@@ -5,6 +5,7 @@
 import { getState } from "./api.js";
 import { renderAdd } from "./views/add.js";
 import { renderBrowse } from "./views/browse.js";
+import { renderExport } from "./views/export.js";
 import { renderLibrary } from "./views/library.js";
 import { renderSync } from "./views/sync.js";
 
@@ -75,6 +76,9 @@ function handleRoute() {
   } else if (segments[0] === "sync" && segments[1]) {
     updateNav("");
     renderSync(appEl, segments[1]);
+  } else if (segments[0] === "nb" && segments[1] && segments[2] === "export") {
+    updateNav("");
+    renderExport(appEl, segments[1]);
   } else if (segments[0] === "nb" && segments[1]) {
     updateNav("");
     renderBrowse(appEl, segments[1], queryParams);

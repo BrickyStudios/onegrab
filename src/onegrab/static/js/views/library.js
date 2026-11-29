@@ -75,6 +75,11 @@ export async function renderLibrary(container) {
           }, `Last synced ${formatRelativeTime(nb.last_sync)}`),
           h("div", { class: "card-actions" },
             h("a", { href: `#/nb/${nb.slug}`, class: "btn btn-primary" }, "Open"),
+            h("a", {
+              href: `#/nb/${nb.slug}/export`,
+              class: "btn btn-secondary",
+              "data-testid": "card-export-btn",
+            }, "Export"),
             h("button", {
               type: "button",
               class: "btn btn-secondary",

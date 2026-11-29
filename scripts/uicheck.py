@@ -19,6 +19,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -303,6 +304,41 @@ def cmd_flow(a):
             except urllib.error.HTTPError as e:
                 assert e.code == 403, e.code
 
+        def export_flow():
+            page.set_viewport_size({"width": 1280, "height": 800})
+            page.goto(srv.url + f"/#/nb/{SLUG}")
+            page.wait_for_load_state("networkidle")
+            tid(page, "export-btn").click()
+            page.wait_for_url(re.compile(rf"#/nb/{SLUG}/export$"))
+            expect(tid(page, "export-tree")).to_be_visible()
+            assert tid(page, "export-section").count() >= 1, "expected >= 1 export-section"
+
+            tid(page, "exam-date").fill("2000-01-01")
+            tid(page, "exam-label").fill("Baseline")
+            tid(page, "exam-add").click()
+            expect(tid(page, "exams-card")).to_contain_text("Baseline")
+            expect(tid(page, "range-last-exam")).to_be_enabled()
+
+            tid(page, "range-last-exam").click()
+            tid(page, "range-tick").click()
+            expect(tid(page, "export-summary")).to_contain_text(re.compile(r"[1-9]\d*\s+section"))
+
+            export_tmp = Path(tempfile.mkdtemp(prefix="uicheck-export-"))
+            try:
+                tid(page, "export-target").fill(str(export_tmp))
+                tid(page, "export-run").click()
+                expect(tid(page, "export-result")).to_contain_text("Exported")
+                assert (export_tmp / "index.html").is_file(), "exported index.html missing"
+            finally:
+                shutil.rmtree(export_tmp, ignore_errors=True)
+
+            if shots:
+                page.emulate_media(color_scheme="light")
+                shot(page, "export-light")
+                page.emulate_media(color_scheme="dark")
+                shot(page, "export-dark")
+                page.emulate_media(color_scheme="dark" if a.dark else "light")
+
         step("empty library + demo banner", empty_library)
         step("find notebooks", find)
         step("download + live progress", download)
@@ -312,6 +348,7 @@ def cmd_flow(a):
         step("sync now again", resync)
         step("no horizontal overflow at 390px", no_overflow_mobile)
         step("host guard rejects foreign Host header", api_guard)
+        step("export view + exam preset + export", export_flow)
         print(f"console errors: {len(page.errors)}")
         for e in page.errors:
             print("  ", e)

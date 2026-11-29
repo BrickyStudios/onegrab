@@ -55,9 +55,18 @@ export async function renderBrowse(container, slug, queryParams = {}) {
   });
 
   const searchWrap = h("div", { class: "search-input-wrap" }, searchInput);
+  const exportBtn = h("a", {
+    href: `#/nb/${encodeURIComponent(slug)}/export`,
+    "data-testid": "export-btn",
+    class: "btn btn-secondary",
+  }, "Export…");
+  const topActions = h("div", { class: "browse-top-actions" },
+    searchWrap,
+    exportBtn,
+  );
   const topBar = h("div", { class: "browse-top-bar" },
     heading,
-    searchWrap,
+    topActions,
   );
 
   // Section tabs strip

@@ -649,6 +649,19 @@ def create_app(
 
     # --- Static files & SPA routing ---
 
+    @app.get("/user.css")
+    async def get_user_css() -> Response:
+        xdg_cfg = os.environ.get("XDG_CONFIG_HOME")
+        cfg_base = Path(xdg_cfg) if xdg_cfg else (Path.home() / ".config")
+        user_css = cfg_base / "onegrab" / "user.css"
+        content = ""
+        if user_css.is_file():
+            try:
+                content = await run_in_threadpool(user_css.read_text, encoding="utf-8")
+            except OSError:
+                content = ""
+        return Response(content=content, media_type="text/css; charset=utf-8")
+
     @app.get("/static/{asset_path:path}")
     async def get_static_asset(asset_path: str) -> Response:
         try:
