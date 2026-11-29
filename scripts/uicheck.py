@@ -266,6 +266,7 @@ def cmd_flow(a):
             shot(page, "04-browse")
 
         def search():
+            tid(page, "rail-search").click()
             tid(page, "search-input").fill("note")
             expect(tid(page, "search-hit").first).to_be_visible()
             assert page.locator("mark").count() >= 1, "no <mark> in hits"
@@ -274,6 +275,56 @@ def cmd_flow(a):
             frame = page.frame_locator("[data-testid=page-frame]")
             expect(frame.locator("body")).not_to_be_empty()
             page.keyboard.press("Escape")
+
+        def browse_pane():
+            expect(tid(page, "rail")).to_be_visible()
+            expect(tid(page, "section-tree")).to_be_visible()
+            expect(tid(page, "nb-switch")).to_be_visible()
+            assert tid(page, "section-group").count() >= 2, "expected >= 2 section groups"
+
+            first_collapsed = page.locator(
+                '[data-testid="section-group"][aria-expanded="false"]:visible'
+            ).first
+            expect(first_collapsed).to_be_visible()
+            group_path = first_collapsed.get_attribute("data-path")
+            collapsed_group = page.locator(
+                f'[data-testid="section-group"][data-path="{group_path}"]'
+            )
+            child_tab = collapsed_group.locator("..").locator('[data-testid="section-tab"]').first
+            expect(child_tab).not_to_be_visible()
+            collapsed_group.click()
+            expect(child_tab).to_be_visible()
+            collapsed_group.click()
+            expect(child_tab).not_to_be_visible()
+
+            tid(page, "section-tab").first.click()
+            expect(tid(page, "page-item").first).to_be_visible()
+            paddings = tid(page, "page-item").evaluate_all(
+                "els => els.map(el => parseFloat(getComputedStyle(el).paddingLeft))"
+            )
+            assert paddings and all(p >= 12 for p in paddings), (
+                f"unexpected paddingLeft: {paddings}"
+            )
+            frame = page.frame_locator("[data-testid=page-frame]")
+            expect(frame.locator("body")).not_to_be_empty()
+
+            tid(page, "nb-switch").click()
+            expect(tid(page, "nb-switch-item").first).to_be_visible()
+            assert tid(page, "nb-switch-item").count() >= 1, "expected >= 1 nb-switch-item"
+            page.keyboard.press("Escape")
+            expect(tid(page, "nb-switch-item").first).not_to_be_visible()
+
+            page.set_viewport_size({"width": 390, "height": 844})
+            tid(page, "rail-nav").click()
+            expect(tid(page, "page-item").first).to_be_visible()
+            tid(page, "page-item").first.click()
+            expect(tid(page, "page-item").first).not_to_be_visible()
+            expect(frame.locator("body")).not_to_be_empty()
+            sw, cw = page.evaluate(
+                "[document.documentElement.scrollWidth, document.documentElement.clientWidth]"
+            )
+            assert sw <= cw, f"horizontal overflow at 390px: {sw} > {cw}"
+            page.set_viewport_size({"width": 1280, "height": 800})
 
         def library():
             tid(page, "nav-library").click()
@@ -346,6 +397,7 @@ def cmd_flow(a):
         step("download + live progress", download)
         step("browse notebook, open page", browse)
         step("search + highlight", search)
+        step("browse pane layout, tree, switcher, mobile drawer", browse_pane)
         step("library shows card", library)
         step("sync now again", resync)
         step("no horizontal overflow at 390px", no_overflow_mobile)
