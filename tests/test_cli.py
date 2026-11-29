@@ -184,6 +184,7 @@ def test_cli_install_desktop_and_uninstall(
 ) -> None:
     xdg_data = tmp_path / "xdg-data"
     monkeypatch.setenv("XDG_DATA_HOME", str(xdg_data))
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
 
     ret = main(["install-desktop"])
     assert ret == 0
@@ -206,3 +207,14 @@ def test_cli_install_desktop_and_uninstall(
     assert ret_un == 0
     assert not desktop_file.exists()
     assert not icon_file.exists()
+
+
+def test_install_desktop_wayland_wm_class(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Under Wayland the entry must match Chromium's --app window app_id."""
+    from onegrab.app import WAYLAND_APP_ID
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-1")
+    assert main(["install-desktop"]) == 0
+    content = (tmp_path / "applications" / "onegrab.desktop").read_text(encoding="utf-8")
+    assert f"StartupWMClass={WAYLAND_APP_ID}" in content

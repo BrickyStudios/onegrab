@@ -139,6 +139,9 @@ def check_running_instance(
     return None
 
 
+WAYLAND_APP_ID = "chrome-127.0.0.1__-onegrab"
+
+
 def build_browser_args(browser: str, url: str, user_data_dir: Path | None = None) -> list[str]:
     """Build Chromium --app launch arguments."""
     data_dir = user_data_dir if user_data_dir is not None else default_app_data_dir()
@@ -146,7 +149,10 @@ def build_browser_args(browser: str, url: str, user_data_dir: Path | None = None
         browser,
         f"--app={url}",
         f"--user-data-dir={data_dir}",
-        "--class=onegrab",
+        "--class=onegrab",  # X11 window class
+        # Wayland ignores --class; the app_id of an --app window is
+        # chrome-<host>__-<profile directory>, so this makes it WAYLAND_APP_ID
+        "--profile-directory=onegrab",
         "--no-first-run",
         "--no-default-browser-check",
         "--window-size=1280,860",
@@ -295,6 +301,7 @@ def install_desktop() -> tuple[Path, Path]:
     exe_resolved = str(Path(exe).resolve())
     exec_cmd = f'"{exe_resolved}" app' if " " in exe_resolved else f"{exe_resolved} app"
 
+    wm_class = WAYLAND_APP_ID if os.environ.get("WAYLAND_DISPLAY") else "onegrab"
     desktop_content = (
         "[Desktop Entry]\n"
         "Type=Application\n"
@@ -306,7 +313,7 @@ def install_desktop() -> tuple[Path, Path]:
         "Terminal=false\n"
         "Categories=Office;Viewer;\n"
         "Keywords=onenote;notebook;sharepoint;export;notes;\n"
-        "StartupWMClass=onegrab\n"
+        f"StartupWMClass={wm_class}\n"
         "StartupNotify=true\n"
     )
     desktop_path.write_text(desktop_content, encoding="utf-8")
