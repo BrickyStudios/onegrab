@@ -175,3 +175,34 @@ def test_cli_export_list(
         ]
     )
     assert ret_empty == 1
+
+
+def test_cli_install_desktop_and_uninstall(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    xdg_data = tmp_path / "xdg-data"
+    monkeypatch.setenv("XDG_DATA_HOME", str(xdg_data))
+
+    ret = main(["install-desktop"])
+    assert ret == 0
+    out = capsys.readouterr().out
+
+    desktop_file = xdg_data / "applications" / "onegrab.desktop"
+    icon_file = xdg_data / "icons" / "hicolor" / "scalable" / "apps" / "onegrab.svg"
+    assert str(desktop_file) in out
+    assert str(icon_file) in out
+    assert desktop_file.is_file()
+    assert icon_file.is_file()
+
+    content = desktop_file.read_text(encoding="utf-8")
+    assert "[Desktop Entry]" in content
+    assert "Icon=onegrab" in content
+    assert "StartupWMClass=onegrab" in content
+    assert " app\n" in content
+
+    ret_un = main(["install-desktop", "--uninstall"])
+    assert ret_un == 0
+    assert not desktop_file.exists()
+    assert not icon_file.exists()

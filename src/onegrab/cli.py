@@ -172,6 +172,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     app_parser = subparsers.add_parser("app", help="Open onegrab in its own app window.")
     app_parser.add_argument("--out", default=None, help="Output directory.")
 
+    # 12. install-desktop
+    desktop_parser = subparsers.add_parser(
+        "install-desktop", help="Install or remove a desktop app-launcher entry."
+    )
+    desktop_parser.add_argument(
+        "--uninstall", action="store_true", help="Remove the desktop entry and icon."
+    )
+
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
@@ -488,5 +496,18 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         out_dir = Path(args.out) if args.out else None
         return run_app(out_dir=out_dir)
+
+    if args.command == "install-desktop":
+        from onegrab.app import install_desktop, uninstall_desktop
+
+        if args.uninstall:
+            desktop_path, icon_path = uninstall_desktop()
+            print(f"Removed {desktop_path}")
+            print(f"Removed {icon_path}")
+        else:
+            desktop_path, icon_path = install_desktop()
+            print(f"Installed {desktop_path}")
+            print(f"Installed {icon_path}")
+        return 0
 
     return 0

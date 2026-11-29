@@ -303,8 +303,11 @@ def test_server_static_files_and_regex_check(sample_root: Path, tmp_path: Path) 
     )
     url_pattern = re.compile(r"https?://[^\s\"'>]+")
 
-    # Documented allow-list for URLs: only in placeholder
-    allow_placeholder = "https://contoso.sharepoint.com/sites/Class-2026"
+    # Documented allow-list for URLs: only in placeholder and SVG namespace
+    allowed_urls = {
+        "https://contoso.sharepoint.com/sites/Class-2026",
+        "http://www.w3.org/2000/svg",
+    }
 
     for file_path in STATIC_DIR.rglob("*"):
         if not file_path.is_file():
@@ -320,9 +323,7 @@ def test_server_static_files_and_regex_check(sample_root: Path, tmp_path: Path) 
         # No unexpected external URLs
         urls = url_pattern.findall(text)
         for u in urls:
-            assert (
-                u == allow_placeholder
-            ), f"Forbidden external URL {u!r} found in {file_path.name}"
+            assert u in allowed_urls, f"Forbidden external URL {u!r} found in {file_path.name}"
 
 
 def test_server_dates_api(tmp_path: Path) -> None:

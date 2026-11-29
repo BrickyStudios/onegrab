@@ -8,6 +8,7 @@ import shutil
 import signal
 import socket
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -19,7 +20,7 @@ from pathlib import Path
 
 import uvicorn
 
-from onegrab.server import create_app
+from onegrab.server import STATIC_DIR, create_app
 from onegrab.service import OneGrab
 
 BROWSER_CANDIDATES = (
@@ -254,3 +255,72 @@ def run_app(out_dir: Path | None = None) -> int:
                     state_path.unlink(missing_ok=True)
             except Exception:
                 state_path.unlink(missing_ok=True)
+
+
+def _xdg_data_home() -> Path:
+    if xdg := os.environ.get("XDG_DATA_HOME"):
+        return Path(xdg)
+    return Path.home() / ".local" / "share"
+
+
+def _desktop_paths() -> tuple[Path, Path]:
+    data_home = _xdg_data_home()
+    apps_dir = data_home / "applications"
+    icon_path = data_home / "icons" / "hicolor" / "scalable" / "apps" / "onegrab.svg"
+    return apps_dir / "onegrab.desktop", icon_path
+
+
+def _refresh_desktop_database(apps_dir: Path) -> None:
+    if updater := shutil.which("update-desktop-database"):
+        try:
+            subprocess.run(
+                [updater, str(apps_dir)],
+                capture_output=True,
+                check=False,
+                timeout=10,
+            )
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
+def install_desktop() -> tuple[Path, Path]:
+    """Install XDG desktop launcher entry and icon for onegrab."""
+    desktop_path, icon_dst = _desktop_paths()
+    icon_src = STATIC_DIR / "icon.svg"
+
+    desktop_path.parent.mkdir(parents=True, exist_ok=True)
+    icon_dst.parent.mkdir(parents=True, exist_ok=True)
+
+    exe = shutil.which("onegrab") or sys.argv[0]
+    exe_resolved = str(Path(exe).resolve())
+    exec_cmd = f'"{exe_resolved}" app' if " " in exe_resolved else f"{exe_resolved} app"
+
+    desktop_content = (
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=onegrab\n"
+        "GenericName=OneNote downloader\n"
+        "Comment=Download, browse and export OneNote notebooks\n"
+        f"Exec={exec_cmd}\n"
+        "Icon=onegrab\n"
+        "Terminal=false\n"
+        "Categories=Office;Education;Utility;\n"
+        "Keywords=onenote;notebook;sharepoint;export;notes;\n"
+        "StartupWMClass=onegrab\n"
+        "StartupNotify=true\n"
+    )
+    desktop_path.write_text(desktop_content, encoding="utf-8")
+    shutil.copy2(icon_src, icon_dst)
+    _refresh_desktop_database(desktop_path.parent)
+    return desktop_path, icon_dst
+
+
+def uninstall_desktop() -> tuple[Path, Path]:
+    """Remove XDG desktop launcher entry and icon for onegrab."""
+    desktop_path, icon_dst = _desktop_paths()
+    desktop_path.unlink(missing_ok=True)
+    icon_dst.unlink(missing_ok=True)
+    if desktop_path.parent.is_dir():
+        _refresh_desktop_database(desktop_path.parent)
+    return desktop_path, icon_dst
+

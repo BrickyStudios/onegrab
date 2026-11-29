@@ -67,6 +67,21 @@ includes deleted pages, `--check` shows what would be downloaded without writing
 
 Try the UI without an account: `./scripts/fetch_samples.sh && onegrab serve --demo tests/samples`.
 
+## Desktop app
+
+Run onegrab in its own window without keeping a terminal open:
+
+```sh
+onegrab install-desktop   # adds a launcher entry and icon under ~/.local/share
+onegrab app               # opens onegrab in a dedicated Chromium window
+```
+
+`onegrab app` starts the local server on a loopback port, opens the UI in a standalone Chromium
+app window, and stops the server when the window closes. If a Chromium-family browser is not found
+automatically, set `$ONEGRAB_BROWSER` to the browser binary name or path (or run
+`onegrab install-browser` to use Playwright's Chromium). Use `onegrab install-desktop --uninstall`
+to remove the launcher entry and icon.
+
 ## How it works
 
 1. A persistent Chromium profile (`~/.local/share/onegrab/profile`) holds your sign-in. Nothing
