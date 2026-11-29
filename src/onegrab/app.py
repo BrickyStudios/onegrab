@@ -304,7 +304,7 @@ def install_desktop() -> tuple[Path, Path]:
         f"Exec={exec_cmd}\n"
         "Icon=onegrab\n"
         "Terminal=false\n"
-        "Categories=Office;Education;Utility;\n"
+        "Categories=Office;Viewer;\n"
         "Keywords=onenote;notebook;sharepoint;export;notes;\n"
         "StartupWMClass=onegrab\n"
         "StartupNotify=true\n"
