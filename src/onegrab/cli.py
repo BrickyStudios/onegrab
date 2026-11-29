@@ -168,6 +168,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     export_parser.add_argument("--out", default=None, help="Output directory.")
 
+    # 11. app
+    app_parser = subparsers.add_parser("app", help="Open onegrab in its own app window.")
+    app_parser.add_argument("--out", default=None, help="Output directory.")
+
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
@@ -478,5 +482,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"to {res['target']}"
         )
         return 0
+
+    if args.command == "app":
+        from onegrab.app import run_app
+
+        out_dir = Path(args.out) if args.out else None
+        return run_app(out_dir=out_dir)
 
     return 0
