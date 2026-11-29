@@ -81,3 +81,47 @@ def test_cli_sync_check_with_fake_transport(
     assert "would download 4 (4 new, 0 changed), unchanged 0" in captured.out
     assert fake.downloads == 0
     assert list(out_dir.rglob("*.one")) == []
+
+
+def test_cli_dates_add_list_remove(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    out_dir = tmp_path / "out"
+    nb_dir = out_dir / "physics"
+    nb_dir.mkdir(parents=True)
+    (nb_dir / "notebook.json").write_text(
+        '{"name": "Physics", "slug": "physics"}', encoding="utf-8"
+    )
+
+    assert main(["dates", "physics", "--out", str(out_dir)]) == 0
+    out0 = capsys.readouterr().out
+    assert "No exams recorded." in out0
+    assert "Window:" in out0
+
+    assert (
+        main(
+            [
+                "dates",
+                "physics",
+                "--add",
+                "2020-03-15",
+                "--label",
+                "Exam 1",
+                "--out",
+                str(out_dir),
+            ]
+        )
+        == 0
+    )
+    capsys.readouterr()
+
+    assert main(["dates", "physics", "--out", str(out_dir)]) == 0
+    out1 = capsys.readouterr().out
+    assert "2020-03-15" in out1
+    assert "Exam 1" in out1
+    assert "Window: 2020-03-15 .. none" in out1
+
+    assert main(["dates", "physics", "--remove", "2020-03-15", "--out", str(out_dir)]) == 0
+    capsys.readouterr()
+
+    assert main(["dates", "physics", "--out", str(out_dir)]) == 0
+    out2 = capsys.readouterr().out
+    assert "No exams recorded." in out2

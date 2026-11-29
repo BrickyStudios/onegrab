@@ -321,3 +321,52 @@ def test_server_static_files_and_regex_check(sample_root: Path, tmp_path: Path) 
             assert (
                 u == allow_placeholder
             ), f"Forbidden external URL {u!r} found in {file_path.name}"
+
+
+def test_server_dates_api(tmp_path: Path) -> None:
+    out_dir = tmp_path / "data"
+    nb_dir = out_dir / "math"
+    nb_dir.mkdir(parents=True)
+    (nb_dir / "notebook.json").write_text('{"name": "Math", "slug": "math"}', encoding="utf-8")
+
+    og = OneGrab(out_dir=out_dir)
+    app = create_app(og, demo=True, allow_hosts=("testserver",))
+    client = TestClient(app)
+
+    # 404 on unknown slug
+    assert client.get("/api/notebooks/unknown/dates").status_code == 404
+
+    # Empty initially
+    res = client.get("/api/notebooks/math/dates")
+    assert res.status_code == 200
+    assert res.json() == {"exams": [], "window": {"from": None, "until": None}}
+
+    # PUT invalid date -> 400
+    bad = client.put(
+        "/api/notebooks/math/dates",
+        json={"exams": [{"date": "not-a-date", "label": "X"}]},
+    )
+    assert bad.status_code == 400
+
+    # PUT valid dates
+    put_res = client.put(
+        "/api/notebooks/math/dates",
+        json={
+            "exams": [
+                {"date": "2099-05-01", "label": "Final"},
+                {"date": "2020-01-10", "label": "Midterm"},
+            ]
+        },
+    )
+    assert put_res.status_code == 200
+    payload = put_res.json()
+    assert payload["exams"] == [
+        {"date": "2020-01-10", "label": "Midterm"},
+        {"date": "2099-05-01", "label": "Final"},
+    ]
+    assert payload["window"] == {"from": "2020-01-10", "until": "2099-05-01"}
+
+    # GET returns saved data
+    get_res = client.get("/api/notebooks/math/dates")
+    assert get_res.status_code == 200
+    assert get_res.json() == payload

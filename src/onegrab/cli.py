@@ -13,16 +13,19 @@ import threading
 import webbrowser
 from collections.abc import Sequence
 from contextlib import nullcontext
+from datetime import date
 from pathlib import Path
 
 import uvicorn
 
 from onegrab.auth import login
 from onegrab.convert import run_doctor
+from onegrab.dates import exam_window, load_exams, save_exams
 from onegrab.demo import FakeTransport
 from onegrab.models import Event
 from onegrab.server import create_app
 from onegrab.service import OneGrab
+from onegrab.sync import safe_join
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -118,6 +121,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     serve_parser.add_argument(
         "--no-open", dest="no_open", action="store_true", help="Do not open browser."
     )
+
+    # 9. dates
+    dates_parser = subparsers.add_parser("dates", help="Manage per-notebook exam dates.")
+    dates_parser.add_argument("slug", help="Notebook slug.")
+    dates_parser.add_argument("--out", default=None, help="Output directory.")
+    dates_group = dates_parser.add_mutually_exclusive_group()
+    dates_group.add_argument("--add", metavar="YYYY-MM-DD", help="Add or update an exam date.")
+    dates_group.add_argument("--remove", metavar="YYYY-MM-DD", help="Remove an exam date.")
+    dates_parser.add_argument("--label", default="", help="Optional label for --add.")
 
     try:
         args = parser.parse_args(argv)
@@ -305,5 +317,49 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         finally:
             signal.signal(signal.SIGINT, prev_handler)
+
+    if args.command == "dates":
+        out_dir = Path(args.out) if args.out else None
+        og = OneGrab(out_dir=out_dir)
+        try:
+            nb_dir = safe_join(og.out_dir, args.slug)
+        except ValueError as exc:
+            print(f"Error: {exc}")
+            return 1
+        if not (nb_dir / "notebook.json").is_file() and not (nb_dir / "manifest.json").is_file():
+            print(f"Notebook not found: {args.slug}")
+            return 1
+
+        exams = load_exams(nb_dir)
+        if args.add:
+            filtered = [e for e in exams if e["date"] != args.add]
+            filtered.append({"date": args.add, "label": args.label})
+            try:
+                exams = save_exams(nb_dir, filtered)
+            except ValueError as exc:
+                print(f"Error: {exc}")
+                return 1
+            print(f"Added exam {args.add}" + (f" ({args.label})" if args.label else ""))
+        elif args.remove:
+            filtered = [e for e in exams if e["date"] != args.remove]
+            if len(filtered) == len(exams):
+                print(f"No exam found on {args.remove}")
+                return 1
+            exams = save_exams(nb_dir, filtered)
+            print(f"Removed exam {args.remove}")
+        else:
+            if not exams:
+                print("No exams recorded.")
+            else:
+                for ex in exams:
+                    suffix = f"  {ex['label']}" if ex["label"] else ""
+                    print(f"{ex['date']}{suffix}")
+
+        w_from, w_until = exam_window(exams, date.today())
+        print(
+            f"Window: {w_from.isoformat() if w_from else 'none'} .. "
+            f"{w_until.isoformat() if w_until else 'none'}"
+        )
+        return 0
 
     return 0

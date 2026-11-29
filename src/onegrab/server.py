@@ -10,6 +10,7 @@ import re
 import threading
 import uuid
 from collections.abc import AsyncGenerator
+from datetime import date
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -21,6 +22,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from onegrab.auth import login as auth_login
 from onegrab.convert import find_one2html
+from onegrab.dates import exam_window, load_exams, save_exams
 from onegrab.models import Event
 from onegrab.service import OneGrab
 from onegrab.sharepoint import discover as sp_discover
@@ -131,7 +133,7 @@ def create_app(
             if not req_hostname or req_hostname not in allowed_hostnames:
                 return _err(403, "forbidden_host", "Forbidden host")
 
-            if request.method == "POST":
+            if request.method in ("POST", "PUT", "PATCH", "DELETE"):
                 origin = request.headers.get("origin")
                 if origin:
                     parsed = urlsplit(origin)
@@ -412,6 +414,51 @@ def create_app(
         try:
             manifest_data = await run_in_threadpool(service.manifest, slug)
             return JSONResponse(status_code=200, content=manifest_data)
+        except FileNotFoundError as exc:
+            return _err(404, "not_found", str(exc))
+        except ValueError as exc:
+            return _err(400, "bad_request", str(exc))
+
+    def _resolve_nb_dir(slug: str) -> Path:
+        nb_dir = safe_join(service.out_dir, slug)
+        if not (nb_dir / "notebook.json").is_file() and not (nb_dir / "manifest.json").is_file():
+            raise FileNotFoundError(f"Notebook not found for slug {slug!r}")
+        return nb_dir
+
+    def _dates_payload(exams: list[dict]) -> dict:
+        w_from, w_until = exam_window(exams, date.today())
+        return {
+            "exams": exams,
+            "window": {
+                "from": w_from.isoformat() if w_from else None,
+                "until": w_until.isoformat() if w_until else None,
+            },
+        }
+
+    @app.get("/api/notebooks/{slug}/dates")
+    async def get_dates(slug: str) -> JSONResponse:
+        try:
+            nb_dir = await run_in_threadpool(_resolve_nb_dir, slug)
+            exams = await run_in_threadpool(load_exams, nb_dir)
+            return JSONResponse(status_code=200, content=_dates_payload(exams))
+        except FileNotFoundError as exc:
+            return _err(404, "not_found", str(exc))
+        except ValueError as exc:
+            return _err(400, "bad_request", str(exc))
+
+    @app.put("/api/notebooks/{slug}/dates")
+    async def put_dates(slug: str, request: Request) -> JSONResponse:
+        try:
+            body = await request.json()
+        except Exception:
+            return _err(400, "bad_request", "Invalid JSON body")
+        if not isinstance(body, dict) or not isinstance(body.get("exams"), list):
+            return _err(400, "bad_request", "Body must be an object with an 'exams' list")
+
+        try:
+            nb_dir = await run_in_threadpool(_resolve_nb_dir, slug)
+            saved = await run_in_threadpool(save_exams, nb_dir, body["exams"])
+            return JSONResponse(status_code=200, content=_dates_payload(saved))
         except FileNotFoundError as exc:
             return _err(404, "not_found", str(exc))
         except ValueError as exc:

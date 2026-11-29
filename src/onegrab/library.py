@@ -24,6 +24,44 @@ def _escape_snippet(snippet: str) -> str:
     return "".join(escaped)
 
 
+_META_TAG_RE = re.compile(r"<meta\b[^>]*>", re.IGNORECASE)
+_META_NAME_RE = re.compile(r"""\bname\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
+_META_CONTENT_RE = re.compile(r"""\bcontent\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
+
+
+def parse_page_dates_from_html(html_head: str) -> tuple[str | None, str | None]:
+    """Extract X-Created-Time and X-Updated-Time as local YYYY-MM-DD strings."""
+    created: str | None = None
+    updated: str | None = None
+    for tag in _META_TAG_RE.findall(html_head[:4096]):
+        name_m = _META_NAME_RE.search(tag)
+        content_m = _META_CONTENT_RE.search(tag)
+        if not name_m or not content_m:
+            continue
+        name = name_m.group(1)
+        if name not in ("X-Created-Time", "X-Updated-Time"):
+            continue
+        try:
+            ts = int(content_m.group(1).strip())
+            iso = datetime.fromtimestamp(ts).date().isoformat()
+        except (ValueError, OverflowError, OSError):
+            iso = None
+        if name == "X-Created-Time":
+            created = iso
+        else:
+            updated = iso
+    return created, updated
+
+
+def _read_page_dates(html_file: Path) -> tuple[str | None, str | None]:
+    try:
+        with html_file.open("r", encoding="utf-8", errors="replace") as fh:
+            head = fh.read(4096)
+    except OSError:
+        return None, None
+    return parse_page_dates_from_html(head)
+
+
 def build(
     out_dir: Path, slug: str, progress: Callable[[Event], None] | None = None
 ) -> dict:
@@ -90,6 +128,7 @@ def build(
                 assets_dir = html_dir / stem
                 md_content, meta = page_to_markdown(html_file, page_title, assets_dir)
                 md_path.write_text(md_content, encoding="utf-8")
+                created, updated = _read_page_dates(html_file)
 
                 pages_out.append(
                     {
@@ -100,9 +139,12 @@ def build(
                         "attachments": len(meta["attachments"]),
                         "ink": meta["ink"],
                         "chars": len(md_content),
+                        "created": created,
+                        "updated": updated,
                     }
                 )
 
+        raw_meta = index.get(rel, {})
         sections_out.append(
             {
                 "rel": rel,
@@ -110,6 +152,8 @@ def build(
                 "group": group,
                 "converted": is_converted,
                 "error": err,
+                "modified": str(raw_meta.get("modified") or ""),
+                "bytes": int(raw_meta.get("size", raw_meta.get("bytes", 0))),
                 "pages": pages_out,
             }
         )

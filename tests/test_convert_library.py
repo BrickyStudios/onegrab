@@ -42,9 +42,13 @@ def test_convert_and_library_build(sample_root: Path, tmp_path: Path) -> None:
     total_pages = 0
     for s in manifest["sections"]:
         assert s["converted"] is True
+        assert "modified" in s
+        assert isinstance(s["bytes"], int)
         for p in s["pages"]:
             total_pages += 1
             assert p["title"].strip() != ""
+            assert "created" in p
+            assert "updated" in p
             # Verify md and html files exist on disk
             md_file = out_dir / slug / p["md"]
             html_file = out_dir / slug / p["html"]
